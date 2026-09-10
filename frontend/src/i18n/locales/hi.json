@@ -114,7 +114,14 @@
     "saveChanges": "बस नंबर अपडेट करें",
     "cancel": "रद्द करें",
     "duplicateError": "एक ही बस को एक दिन में दो बार प्रवेश नहीं कराया जा सकता!",
-    "entrySuccess": "गेट पर बस प्रवेश सफलतापूर्वक दर्ज हुआ।"
+    "entrySuccess": "गेट पर बस प्रवेश सफलतापूर्वक दर्ज हुआ।",
+    "busNumberCol": "बस संख्या",
+    "regPlateCol": "पंजीकरण प्लेट",
+    "gateNameCol": "गेट का नाम",
+    "entryDateCol": "आगमन तिथि",
+    "entryTimeCol": "आगमन समय",
+    "editBusOnlyCol": "संपादित करें (केवल बस नंबर)",
+    "noEntriesToday": "आज गेट पर कोई बस प्रवेश दर्ज नहीं हुआ है।"
   },
   "driver": {
     "title": "चालक परिवहन कंसोल",
@@ -137,10 +144,25 @@
     "endJourneyTitle": "यात्रा समाप्त करें और दूरी की गणना करें",
     "enterEndKm": "अंतिम किमी दर्ज करें (End KM)",
     "endKmValidation": "अंतिम किमी प्रारंभिक किमी से अधिक या बराबर होना चाहिए",
+    "wrongEntry": "⚠️ गलत प्रविष्टि / INCORRECT DETAILS",
+    "endKmLesserError": "अंतिम किमी ({endKm}) प्रारंभिक किमी ({startKm}) से कम नहीं हो सकता। कृपया ओडोमीटर जांचें।",
     "endJourneyBtn": "यात्रा समाप्त करें (END JOURNEY)",
     "distanceCalculated": "गणना की गई दूरी",
     "tripSummary": "यात्रा पूर्णता सारांश",
-    "tripHistory": "मेरी यात्रा इतिहास"
+    "tripHistory": "मेरी यात्रा इतिहास",
+    "dateCol": "तारीख",
+    "busNoCol": "बस नंबर",
+    "routeCol": "मार्ग",
+    "gateAndTimeCol": "गेट और समय",
+    "startTimeCol": "प्रारंभ समय",
+    "endTimeCol": "समाप्ति समय",
+    "startKmCol": "प्रारंभिक किमी",
+    "endKmCol": "अंतिम किमी",
+    "distanceCol": "कुल दूरी",
+    "studentsCol": "छात्र",
+    "statusCol": "आगमन स्थिति",
+    "noTripHistory": "अभी तक कोई यात्रा इतिहास दर्ज नहीं हुआ है।",
+    "lateArrival": "🔴 देर से आगमन (LATE)"
   },
   "masters": {
     "busTitle": "बस मास्टर प्रबंधन",

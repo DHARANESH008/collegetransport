@@ -265,8 +265,11 @@ public class DriverService {
         User driver = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Driver not found"));
 
-        return tripHistoryRepository.findByDriverIdOrderByTripDateDescCreatedAtDesc(driver.getId())
-                .stream().map(this::toDTO).collect(Collectors.toList());
+        Optional<DriverAssignment> assignmentOpt = driverAssignmentRepository.findActiveByDriverId(driver.getId());
+        Long busId = assignmentOpt.map(da -> da.getBus().getId()).orElse(null);
+
+        List<TripHistory> trips = tripHistoryRepository.findDriverOrBusTrips(driver.getId(), busId);
+        return trips.stream().map(this::toDTO).collect(Collectors.toList());
     }
 
     private TripHistoryDTO toDTO(TripHistory th) {

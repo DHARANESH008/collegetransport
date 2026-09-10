@@ -20,7 +20,7 @@ const api = axios.create({
 // Request interceptor to append JWT token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('college_transport_token');
+    const token = sessionStorage.getItem('college_transport_token') || localStorage.getItem('college_transport_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -39,6 +39,8 @@ api.interceptors.response.use(
       if (!currentPath.includes('/login') && !currentPath.includes('/register-admin')) {
         localStorage.removeItem('college_transport_token');
         localStorage.removeItem('college_transport_user');
+        sessionStorage.removeItem('college_transport_token');
+        sessionStorage.removeItem('college_transport_user');
         window.location.href = '/login';
       }
     }

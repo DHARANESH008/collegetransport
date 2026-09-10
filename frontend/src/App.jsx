@@ -56,11 +56,17 @@ const ProtectedRoute = ({ allowedRoles }) => {
     return <Navigate to="/login" replace />;
   }
 
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    if (user.role === 'ROLE_ADMIN') return <Navigate to="/admin" replace />;
-    if (user.role === 'ROLE_DRIVER') return <Navigate to="/driver" replace />;
-    if (user.role === 'ROLE_SECURITY') return <Navigate to="/security" replace />;
-    return <Navigate to="/login" replace />;
+  const rawRole = user.role || user.simpleRole || '';
+  const userRole = rawRole.startsWith('ROLE_') ? rawRole : `ROLE_${rawRole}`;
+
+  if (allowedRoles) {
+    const normalizedAllowed = allowedRoles.map(r => r.startsWith('ROLE_') ? r : `ROLE_${r}`);
+    if (!normalizedAllowed.includes(userRole)) {
+      if (userRole === 'ROLE_ADMIN') return <Navigate to="/admin" replace />;
+      if (userRole === 'ROLE_DRIVER') return <Navigate to="/driver" replace />;
+      if (userRole === 'ROLE_SECURITY') return <Navigate to="/security" replace />;
+      return <Navigate to="/login" replace />;
+    }
   }
 
   return <DashboardLayout />;
@@ -72,9 +78,11 @@ export default function App() {
 
   const getDefaultRedirect = () => {
     if (!user) return '/login';
-    if (user.role === 'ROLE_ADMIN') return '/admin';
-    if (user.role === 'ROLE_DRIVER') return '/driver';
-    if (user.role === 'ROLE_SECURITY') return '/security';
+    const rawRole = user.role || user.simpleRole || '';
+    const userRole = rawRole.startsWith('ROLE_') ? rawRole : `ROLE_${rawRole}`;
+    if (userRole === 'ROLE_ADMIN') return '/admin';
+    if (userRole === 'ROLE_DRIVER') return '/driver';
+    if (userRole === 'ROLE_SECURITY') return '/security';
     return '/login';
   };
 
@@ -102,13 +110,13 @@ export default function App() {
         </Route>
 
         {/* Security Protected Routes */}
-        <Route element={<ProtectedRoute allowedRoles={['ROLE_SECURITY', 'ROLE_ADMIN']} />}>
+        <Route element={<ProtectedRoute allowedRoles={['ROLE_SECURITY']} />}>
           <Route path="/security" element={<SecurityDashboard />} />
           <Route path="/security/entries" element={<SecurityDashboard />} />
         </Route>
 
         {/* Driver Protected Routes */}
-        <Route element={<ProtectedRoute allowedRoles={['ROLE_DRIVER', 'ROLE_ADMIN']} />}>
+        <Route element={<ProtectedRoute allowedRoles={['ROLE_DRIVER']} />}>
           <Route path="/driver" element={<DriverDashboard />} />
           <Route path="/driver/history" element={<DriverDashboard />} />
         </Route>

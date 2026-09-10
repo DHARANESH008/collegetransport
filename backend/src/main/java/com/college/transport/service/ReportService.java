@@ -98,6 +98,8 @@ public class ReportService {
             dto.setIsLateArrival(th.getIsLateArrival());
             dto.setStudentMarkedTime(th.getStudentMarkedTime());
             dto.setJourneyStatus(th.getJourneyStatus().name());
+            dto.setStartKmPhoto(th.getStartKmPhoto());
+            dto.setEndKmPhoto(th.getEndKmPhoto());
 
             // Gate Entry telemetry match
             Optional<BusEntry> entryOpt = busEntryRepository.findByBusIdAndEntryDate(th.getBus().getId(), th.getTripDate());

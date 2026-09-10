@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Card,
@@ -36,6 +36,7 @@ import { motion } from 'framer-motion';
 
 export const SecurityDashboard = () => {
   const { t } = useLanguage();
+  const logTableRef = useRef(null);
 
   const [gateInfo, setGateInfo] = useState(null);
   const [buses, setBuses] = useState([]);
@@ -127,10 +128,10 @@ export const SecurityDashboard = () => {
   // 1-Click "BUS ENTER" button (Gate-In)
   const handleBusEnter = async (overrideBusNum) => {
     setErrorBanner('');
-    const targetVal = overrideBusNum !== undefined ? overrideBusNum : selectedBusNumber;
+    const targetVal = overrideBusNum !== undefined && String(overrideBusNum).trim() !== '' ? String(overrideBusNum).trim() : selectedBusNumber;
     const num = parseInt(targetVal, 10);
     if (isNaN(num) || num < 0 || num > 150) {
-      setErrorBanner('Please select a valid Bus Number between 0 and 150');
+      setErrorBanner('Please select or type a valid Bus Number between 0 and 150');
       return;
     }
 
@@ -139,12 +140,19 @@ export const SecurityDashboard = () => {
       await securityService.recordBusEntry(num);
       setToast({
         open: true,
-        message: `✅ Bus #${num} GATE-IN ENTRY LOGGED at ${gateInfo?.gateName} (${new Date().toLocaleTimeString()})`,
+        message: `✅ BUS #${num} ENTERED CAMPUS! Gate Entry Logged at ${gateInfo?.gateName || 'Gate'} (${new Date().toLocaleTimeString()})`,
         severity: 'success'
       });
       setBusSearchInput('');
       const updated = await securityService.getTodayEntries();
       setEntries(updated || []);
+
+      // Auto scroll smoothly to the entries table to view the logged entry
+      setTimeout(() => {
+        if (logTableRef.current) {
+          logTableRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 150);
     } catch (err) {
       const msg = err.response?.data?.message || t('security.duplicateError');
       setErrorBanner(msg);
@@ -185,6 +193,13 @@ export const SecurityDashboard = () => {
       setCustomReason('');
       const updatedOutings = await securityService.getTodayOutings();
       setOutings(updatedOutings || []);
+
+      // Auto scroll smoothly to table
+      setTimeout(() => {
+        if (logTableRef.current) {
+          logTableRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 150);
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to record bus gate-out exit';
       setErrorBanner(msg);
@@ -416,6 +431,19 @@ export const SecurityDashboard = () => {
                     setSelectedBusNumber(String(exact.busNumber));
                   }
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (movementMode === 'GATE_IN') {
+                      const targetBusNum = selectedBusNumber || busSearchInput.trim();
+                      if (targetBusNum) {
+                        handleBusEnter(targetBusNum);
+                      }
+                    } else {
+                      handleBusOuting();
+                    }
+                  }
+                }}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
@@ -635,7 +663,7 @@ export const SecurityDashboard = () => {
 
       {/* Movement Log Tables */}
       {movementMode === 'GATE_IN' ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box ref={logTableRef} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
             <Typography variant="h6" sx={{ fontWeight: 800, color: '#f8fafc' }}>
               📥 {t('security.todayEntries')} ({filteredEntries.length})
@@ -709,20 +737,20 @@ export const SecurityDashboard = () => {
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Bus Number</TableCell>
-                  <TableCell>Registration Plate</TableCell>
-                  <TableCell>Route</TableCell>
-                  <TableCell>Gate Name</TableCell>
-                  <TableCell>Entry Date</TableCell>
-                  <TableCell>Entry Time</TableCell>
-                  <TableCell align="right">Edit (Bus No Only)</TableCell>
+                  <TableCell>{t('security.busNumberCol')}</TableCell>
+                  <TableCell>{t('security.regPlateCol')}</TableCell>
+                  <TableCell>{t('driver.routeCol')}</TableCell>
+                  <TableCell>{t('security.gateNameCol')}</TableCell>
+                  <TableCell>{t('security.entryDateCol')}</TableCell>
+                  <TableCell>{t('security.entryTimeCol')}</TableCell>
+                  <TableCell align="right">{t('security.editBusOnlyCol')}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {filteredEntries.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4, color: '#94a3b8' }}>
-                      No bus entries recorded at gate today yet.
+                      {t('security.noEntriesToday')}
                     </TableCell>
                   </TableRow>
                 ) : (

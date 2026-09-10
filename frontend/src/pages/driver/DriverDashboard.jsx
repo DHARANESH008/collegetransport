@@ -32,7 +32,8 @@ import {
   ShieldCheck,
   Check,
   Camera,
-  Sparkles
+  Sparkles,
+  AlertTriangle
 } from 'lucide-react';
 import { driverService } from '../../services/driverService';
 import { useLanguage } from '../../context/LanguageContext';
@@ -143,6 +144,13 @@ export const DriverDashboard = () => {
     }
   };
 
+  const isEndKmLesser = Boolean(
+    endKmInput &&
+    busInfo?.startKm != null &&
+    !isNaN(parseFloat(endKmInput)) &&
+    parseFloat(endKmInput) < busInfo.startKm
+  );
+
   // Step 3: End Journey (End KM entered, Distance auto calculated)
   const handleEndJourney = async (e) => {
     e.preventDefault();
@@ -154,7 +162,12 @@ export const DriverDashboard = () => {
     }
 
     if (busInfo?.startKm != null && endKm < busInfo.startKm) {
-      setErrorMsg(`Validation Error: End KM (${endKm}) cannot be smaller than Start KM (${busInfo.startKm})`);
+      const errDetail = (t('driver.endKmLesserError') || 'End KM ({endKm}) cannot be smaller than Start KM ({startKm})')
+        .replace('{endKm}', String(endKm))
+        .replace('{startKm}', String(busInfo.startKm));
+      const fullMsg = `${t('driver.wrongEntry')}: ${errDetail}`;
+      setErrorMsg(fullMsg);
+      setToast({ open: true, message: fullMsg, severity: 'error' });
       return;
     }
 
@@ -167,6 +180,16 @@ export const DriverDashboard = () => {
         message: `🏁 Journey Completed! Total Distance: ${updated.totalDistance} KM`,
         severity: 'success'
       });
+    } catch (err) {
+      const serverMsg = err.response?.data?.message;
+      if (serverMsg && serverMsg.includes('smaller than Start KM')) {
+        const errDetail = (t('driver.endKmLesserError') || 'End KM ({endKm}) cannot be smaller than Start KM ({startKm})')
+          .replace('{endKm}', String(endKm))
+          .replace('{startKm}', String(busInfo.startKm));
+        setErrorMsg(`${t('driver.wrongEntry')}: ${errDetail}`);
+      } else {
+        setErrorMsg(serverMsg || 'Failed to end journey');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -503,8 +526,23 @@ export const DriverDashboard = () => {
                   onChange={(e) => setEndKmInput(e.target.value)}
                   disabled={journeyStatus === 'NOT_STARTED' || journeyStatus === 'COMPLETED'}
                   placeholder={busInfo?.startKm ? `Must be >= ${busInfo.startKm}` : 'Enter End KM'}
+                  error={isEndKmLesser}
                   sx={{ mb: 1.5 }}
                 />
+
+                {isEndKmLesser && (
+                  <Alert severity="error" icon={<AlertTriangle size={20} />} sx={{ mb: 1.5, borderRadius: 2.5, fontWeight: 700 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 900, color: '#f87171' }}>
+                      {t('driver.wrongEntry')}
+                    </Typography>
+                    <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: '#fca5a5', fontWeight: 600 }}>
+                      {t('driver.endKmLesserError')
+                        .replace('{endKm}', endKmInput)
+                        .replace('{startKm}', busInfo?.startKm || 0)}
+                    </Typography>
+                  </Alert>
+                )}
+
                 {journeyStatus !== 'NOT_STARTED' && journeyStatus !== 'COMPLETED' && (
                   <Button
                     fullWidth
@@ -529,7 +567,7 @@ export const DriverDashboard = () => {
                 color="success"
                 size="large"
                 onClick={handleEndJourney}
-                disabled={actionLoading || journeyStatus === 'NOT_STARTED' || journeyStatus === 'COMPLETED' || !endKmInput}
+                disabled={actionLoading || journeyStatus === 'NOT_STARTED' || journeyStatus === 'COMPLETED' || !endKmInput || isEndKmLesser}
                 startIcon={actionLoading ? <CircularProgress size={18} color="inherit" /> : <CheckCircle2 size={20} />}
                 sx={{ py: 1.3, fontWeight: 800, borderRadius: 3 }}
               >
@@ -558,74 +596,82 @@ export const DriverDashboard = () => {
           <Table>
             <TableHead>
               <TableRow>
-                <TableCell>Date</TableCell>
-                <TableCell>Bus No</TableCell>
-                <TableCell>Route</TableCell>
-                <TableCell>Gate & Time</TableCell>
-                <TableCell>Start Time</TableCell>
-                <TableCell>End Time</TableCell>
-                <TableCell>Start KM</TableCell>
-                <TableCell>End KM</TableCell>
-                <TableCell>Total Distance</TableCell>
-                <TableCell>Students</TableCell>
-                <TableCell>Arrival Status</TableCell>
+                <TableCell>{t('driver.dateCol')}</TableCell>
+                <TableCell>{t('driver.busNoCol')}</TableCell>
+                <TableCell>{t('driver.routeCol')}</TableCell>
+                <TableCell>{t('driver.gateAndTimeCol')}</TableCell>
+                <TableCell>{t('driver.startTimeCol')}</TableCell>
+                <TableCell>{t('driver.endTimeCol')}</TableCell>
+                <TableCell>{t('driver.startKmCol')}</TableCell>
+                <TableCell>{t('driver.endKmCol')}</TableCell>
+                <TableCell>{t('driver.distanceCol')}</TableCell>
+                <TableCell>{t('driver.studentsCol')}</TableCell>
+                <TableCell>{t('driver.statusCol')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {history.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={11} align="center" sx={{ py: 4, color: '#94a3b8' }}>
-                    No trip history logged yet.
+                    {t('driver.noTripHistory')}
                   </TableCell>
                 </TableRow>
               ) : (
-                history.map((t) => {
-                  const isLate = t.isLateArrival;
+                history.map((rowItem) => {
+                  const isLate = rowItem.isLateArrival;
                   return (
                     <TableRow
-                      key={t.id}
+                      key={rowItem.id}
                       hover
                       sx={{
                         backgroundColor: isLate ? 'rgba(239, 68, 68, 0.12) !important' : 'inherit',
                         borderLeft: isLate ? '4px solid #ef4444' : 'none'
                       }}
                     >
-                      <TableCell sx={{ color: isLate ? '#f87171' : '#cbd5e1', fontWeight: 600 }}>{t.tripDate}</TableCell>
+                      <TableCell sx={{ color: isLate ? '#f87171' : '#cbd5e1', fontWeight: 600 }}>{rowItem.tripDate}</TableCell>
                       <TableCell>
                         <Chip
-                          label={`Bus #${t.busNumber}`}
+                          label={`Bus #${rowItem.busNumber}`}
                           color={isLate ? 'error' : 'primary'}
                           size="small"
                           sx={{ fontWeight: 800, borderRadius: 2 }}
                         />
                       </TableCell>
-                      <TableCell sx={{ color: isLate ? '#fca5a5' : '#f8fafc', fontWeight: 700 }}>{t.routeName}</TableCell>
+                      <TableCell sx={{ color: isLate ? '#fca5a5' : '#f8fafc', fontWeight: 700 }}>{rowItem.routeName}</TableCell>
                       <TableCell sx={{ color: '#cbd5e1' }}>
-                        {t.gateName || '-'} {t.gateEntryTime ? `(${String(t.gateEntryTime).substring(0, 5)})` : ''}
+                        {rowItem.gateName || '-'} {rowItem.gateEntryTime ? `(${String(rowItem.gateEntryTime).substring(0, 5)})` : ''}
                       </TableCell>
-                      <TableCell sx={{ color: '#cbd5e1' }}>{t.startTime ? String(t.startTime).substring(0, 5) : '-'}</TableCell>
-                      <TableCell sx={{ color: '#cbd5e1' }}>{t.endTime ? String(t.endTime).substring(0, 5) : '-'}</TableCell>
-                      <TableCell sx={{ color: '#fbbf24', fontWeight: 600 }}>{t.startKm ?? '-'}</TableCell>
-                      <TableCell sx={{ color: '#fbbf24', fontWeight: 600 }}>{t.endKm ?? '-'}</TableCell>
+                      <TableCell sx={{ color: '#cbd5e1' }}>{rowItem.startTime ? String(rowItem.startTime).substring(0, 5) : '-'}</TableCell>
+                      <TableCell sx={{ color: '#cbd5e1' }}>{rowItem.endTime ? String(rowItem.endTime).substring(0, 5) : '-'}</TableCell>
+                      <TableCell sx={{ color: '#fbbf24', fontWeight: 600 }}>{rowItem.startKm ?? '-'}</TableCell>
+                      <TableCell sx={{ color: '#fbbf24', fontWeight: 600 }}>{rowItem.endKm ?? '-'}</TableCell>
                       <TableCell sx={{ color: '#34d399', fontWeight: 800 }}>
-                        {t.totalDistance != null ? `${t.totalDistance} KM` : '-'}
+                        {rowItem.totalDistance != null ? `${rowItem.totalDistance} KM` : '-'}
                       </TableCell>
                       <TableCell sx={{ color: isLate ? '#ef4444' : '#60a5fa', fontWeight: 800 }}>
-                        {t.studentCount ?? 0}
+                        {rowItem.studentCount ?? 0}
                       </TableCell>
                       <TableCell>
                         {isLate ? (
                           <Chip
-                            label="🔴 LATE ARRIVAL"
+                            label={t('driver.lateArrival')}
                             size="small"
                             color="error"
                             sx={{ fontWeight: 800, borderRadius: 2 }}
                           />
                         ) : (
                           <Chip
-                            label={t.journeyStatus}
+                            label={
+                              rowItem.journeyStatus === 'COMPLETED'
+                                ? t('driver.statusCompleted')
+                                : rowItem.journeyStatus === 'COLLEGE_ARRIVED'
+                                ? t('driver.statusArrived')
+                                : rowItem.journeyStatus === 'IN_TRANSIT'
+                                ? t('driver.statusInTransit')
+                                : t('driver.statusNotStarted')
+                            }
                             size="small"
-                            color={t.journeyStatus === 'COMPLETED' ? 'success' : t.journeyStatus === 'IN_TRANSIT' ? 'info' : 'default'}
+                            color={rowItem.journeyStatus === 'COMPLETED' ? 'success' : rowItem.journeyStatus === 'IN_TRANSIT' ? 'info' : 'default'}
                             sx={{ fontWeight: 700, borderRadius: 2 }}
                           />
                         )}

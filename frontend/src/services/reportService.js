@@ -119,25 +119,33 @@ export const reportService = {
 
     // Table Data
     const tableHeaders = [
-      ['Bus', 'Plate Reg', 'Route', 'Driver', 'Mobile', 'Gate', 'Entry', 'Start', 'End', 'Start KM', 'End KM', 'Dist', 'Students', 'Status']
+      ['Bus', 'Plate Reg', 'Route', 'Driver', 'Mobile', 'Gate', 'Entry', 'Start', 'End', 'Start KM', 'End KM', 'Dist', 'Students', 'Photo Proof', 'Status']
     ];
 
-    const tableRows = (report.records || []).map((r) => [
-      `#${r.busNumber ?? '-'}`,
-      r.registrationNumber ?? '-',
-      r.routeName ?? '-',
-      r.driverName ?? '-',
-      r.driverMobile ?? '-',
-      r.gateName ?? '-',
-      r.gateEntryTime ? String(r.gateEntryTime).substring(0, 5) : '-',
-      r.startTime ? String(r.startTime).substring(0, 5) : '-',
-      r.endTime ? String(r.endTime).substring(0, 5) : '-',
-      r.startKm ?? '-',
-      r.endKm ?? '-',
-      `${r.totalDistance ?? 0} KM`,
-      r.studentCount ?? 0,
-      r.journeyStatus ?? '-'
-    ]);
+    const tableRows = (report.records || []).map((r) => {
+      let photoLabel = '-';
+      if (r.startKmPhoto && r.endKmPhoto) photoLabel = 'Start & End';
+      else if (r.startKmPhoto) photoLabel = 'Start Only';
+      else if (r.endKmPhoto) photoLabel = 'End Only';
+
+      return [
+        `#${r.busNumber ?? '-'}`,
+        r.registrationNumber ?? '-',
+        r.routeName ?? '-',
+        r.driverName ?? '-',
+        r.driverMobile ?? '-',
+        r.gateName ?? '-',
+        r.gateEntryTime ? String(r.gateEntryTime).substring(0, 5) : '-',
+        r.startTime ? String(r.startTime).substring(0, 5) : '-',
+        r.endTime ? String(r.endTime).substring(0, 5) : '-',
+        r.startKm ?? '-',
+        r.endKm ?? '-',
+        `${r.totalDistance ?? 0} KM`,
+        r.studentCount ?? 0,
+        photoLabel,
+        r.journeyStatus ?? '-'
+      ];
+    });
 
     doc.autoTable({
       head: tableHeaders,
@@ -164,6 +172,75 @@ export const reportService = {
       },
       margin: { left: 40, right: 40 }
     });
+
+    // Check if any records contain Base64 Speedometer Photos
+    const photoRecords = (report.records || []).filter((r) => r.startKmPhoto || r.endKmPhoto);
+
+    if (photoRecords.length > 0) {
+      doc.addPage();
+
+      // Page Header for Photo Evidence Appendix
+      doc.setFillColor(11, 19, 43);
+      doc.rect(0, 0, 842, 50, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('SPEEDOMETER ODOMETER PHOTO PROOF EVIDENCE APPENDIX', 40, 30);
+
+      let currentY = 70;
+
+      photoRecords.forEach((rec) => {
+        const photos = [];
+        if (rec.startKmPhoto) photos.push({ type: 'Start KM Proof', km: rec.startKm, photo: rec.startKmPhoto });
+        if (rec.endKmPhoto) photos.push({ type: 'End KM Proof', km: rec.endKm, photo: rec.endKmPhoto });
+
+        photos.forEach((p) => {
+          if (currentY + 160 > 550) {
+            doc.addPage();
+            // Header for overflow page
+            doc.setFillColor(11, 19, 43);
+            doc.rect(0, 0, 842, 40, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('SPEEDOMETER PHOTO EVIDENCE APPENDIX (CONTINUED)', 40, 25);
+            currentY = 60;
+          }
+
+          // Card Background
+          doc.setFillColor(241, 245, 249);
+          doc.roundedRect(40, currentY, 762, 140, 8, 8, 'F');
+          doc.setDrawColor(203, 213, 225);
+          doc.roundedRect(40, currentY, 762, 140, 8, 8, 'S');
+
+          // Info Text
+          doc.setTextColor(15, 23, 42);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(11);
+          doc.text(`Bus #${rec.busNumber} (${rec.registrationNumber || ''}) — ${p.type}`, 55, currentY + 25);
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(71, 85, 105);
+          doc.text(`Driver: ${rec.driverName || 'N/A'} (Mob: ${rec.driverMobile || 'N/A'})`, 55, currentY + 45);
+          doc.text(`Route: ${rec.routeName || 'N/A'}`, 55, currentY + 62);
+          doc.text(`Trip Date: ${rec.tripDate || 'Today'}`, 55, currentY + 79);
+          doc.text(`Recorded Odometer Reading: ${p.km || 0} KM`, 55, currentY + 96);
+
+          // Embed Image in PDF
+          try {
+            if (p.photo && p.photo.startsWith('data:image')) {
+              const format = p.photo.includes('image/png') ? 'PNG' : 'JPEG';
+              doc.addImage(p.photo, format, 560, currentY + 10, 220, 120);
+            }
+          } catch (imgErr) {
+            console.warn('PDF Image add error:', imgErr);
+          }
+
+          currentY += 155;
+        });
+      });
+    }
 
     // Footer
     const pageCount = doc.internal.getNumberOfPages();

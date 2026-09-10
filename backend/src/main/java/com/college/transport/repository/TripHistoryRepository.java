@@ -20,6 +20,10 @@ public interface TripHistoryRepository extends JpaRepository<TripHistory, Long> 
     Optional<TripHistory> findByBusNumberAndTripDate(Integer busNumber, LocalDate tripDate);
 
     List<TripHistory> findByDriverIdOrderByTripDateDescCreatedAtDesc(Long driverId);
+
+    @Query("SELECT DISTINCT t FROM TripHistory t WHERE t.driver.id = :driverId OR (t.bus.id = :busId AND :busId IS NOT NULL) ORDER BY t.tripDate DESC, t.id DESC")
+    List<TripHistory> findDriverOrBusTrips(@Param("driverId") Long driverId, @Param("busId") Long busId);
+
     List<TripHistory> findByTripDateOrderByCreatedAtDesc(LocalDate tripDate);
 
     @Query("SELECT t FROM TripHistory t WHERE t.tripDate BETWEEN :startDate AND :endDate ORDER BY t.tripDate DESC, t.startTime ASC")

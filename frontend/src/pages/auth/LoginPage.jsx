@@ -52,15 +52,16 @@ export const LoginPage = () => {
     try {
       const res = await login({ username: username.trim(), password: password.trim(), rememberMe });
       if (res.success && res.data) {
-        const role = res.data.role;
-        if (role === 'ROLE_ADMIN') {
+        const rawRole = res.data.role || res.data.simpleRole || '';
+        const userRole = rawRole.startsWith('ROLE_') ? rawRole : `ROLE_${rawRole}`;
+        if (userRole === 'ROLE_ADMIN') {
           navigate('/admin');
-        } else if (role === 'ROLE_DRIVER') {
+        } else if (userRole === 'ROLE_DRIVER') {
           navigate('/driver');
-        } else if (role === 'ROLE_SECURITY') {
+        } else if (userRole === 'ROLE_SECURITY') {
           navigate('/security');
         } else {
-          navigate('/admin');
+          navigate('/login');
         }
       }
     } catch (err) {

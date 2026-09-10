@@ -116,7 +116,14 @@
     "saveChanges": "Update Bus Number",
     "cancel": "Cancel",
     "duplicateError": "Same bus cannot be entered twice on the same day!",
-    "entrySuccess": "Bus entry logged successfully at gate."
+    "entrySuccess": "Bus entry logged successfully at gate.",
+    "busNumberCol": "Bus Number",
+    "regPlateCol": "Registration Plate",
+    "gateNameCol": "Gate Name",
+    "entryDateCol": "Entry Date",
+    "entryTimeCol": "Entry Time",
+    "editBusOnlyCol": "Edit (Bus No Only)",
+    "noEntriesToday": "No bus entries recorded at gate today yet."
   },
   "driver": {
     "title": "Driver Transport Console",
@@ -139,10 +146,25 @@
     "endJourneyTitle": "End Journey & Calculate Distance",
     "enterEndKm": "Enter End KM (Odometer)",
     "endKmValidation": "End KM must be greater than or equal to Start KM",
+    "wrongEntry": "⚠️ WRONG ENTRY / INCORRECT DETAILS",
+    "endKmLesserError": "End KM ({endKm}) cannot be smaller than Start KM ({startKm}). Please verify odometer reading.",
     "endJourneyBtn": "END JOURNEY",
     "distanceCalculated": "Calculated Distance",
     "tripSummary": "Trip Completed Summary",
-    "tripHistory": "My Trip History Log"
+    "tripHistory": "My Trip History Log",
+    "dateCol": "Date",
+    "busNoCol": "Bus No",
+    "routeCol": "Route",
+    "gateAndTimeCol": "Gate & Entry Time",
+    "startTimeCol": "Start Time",
+    "endTimeCol": "End Time",
+    "startKmCol": "Start KM",
+    "endKmCol": "End KM",
+    "distanceCol": "Total Distance",
+    "studentsCol": "Students",
+    "statusCol": "Arrival Status",
+    "noTripHistory": "No trip history logged yet.",
+    "lateArrival": "🔴 LATE ARRIVAL"
   },
   "masters": {
     "busTitle": "Bus Master Management",

@@ -65,18 +65,35 @@ export const SpeedometerScannerModal = ({ open, onClose, onDetectedKm, fieldName
     }
   };
 
-  // Capture frame from live video feed
+  // Capture frame from live video feed with targeted ROI crop matching viewfinder box
   const capturePhoto = () => {
     if (!videoRef.current) return;
+    const video = videoRef.current;
     const canvas = document.createElement('canvas');
-    canvas.width = videoRef.current.videoWidth || 640;
-    canvas.height = videoRef.current.videoHeight || 480;
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-    setImagePreview(dataUrl);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const fullDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+
+    // Crop the central 80% width x 45% height corresponding to the viewfinder overlay box
+    const roiCanvas = document.createElement('canvas');
+    const roiWidth = Math.floor(canvas.width * 0.85);
+    const roiHeight = Math.floor(canvas.height * 0.45);
+    const roiX = Math.floor((canvas.width - roiWidth) / 2);
+    const roiY = Math.floor((canvas.height - roiHeight) / 2);
+
+    roiCanvas.width = roiWidth;
+    roiCanvas.height = roiHeight;
+    const roiCtx = roiCanvas.getContext('2d');
+    roiCtx.drawImage(canvas, roiX, roiY, roiWidth, roiHeight, 0, 0, roiWidth, roiHeight);
+
+    const roiDataUrl = roiCanvas.toDataURL('image/jpeg', 0.95);
+
+    setImagePreview(fullDataUrl);
     stopCamera();
-    processImageOCR(dataUrl);
+    processImageOCR(fullDataUrl, roiDataUrl);
   };
 
   // Handle image upload from file picker
@@ -87,61 +104,83 @@ export const SpeedometerScannerModal = ({ open, onClose, onDetectedKm, fieldName
     reader.onload = (evt) => {
       const dataUrl = evt.target.result;
       setImagePreview(dataUrl);
-      processImageOCR(dataUrl);
+      processImageOCR(dataUrl, dataUrl);
     };
     reader.readAsDataURL(file);
   };
 
+  // Helper to extract valid odometer numbers from raw OCR text
+  const extractOdometerNumbers = (text) => {
+    if (!text) return [];
+    // Clean string and match numeric patterns (3 to 7 digits, e.g. 12400 or 12400.5)
+    const matches = text.match(/\b\d{3,7}(\.\d{1,2})?\b/g);
+    if (!matches) return [];
+    return matches
+      .map((n) => parseFloat(n))
+      .filter((n) => !isNaN(n) && n >= 100 && n <= 999999);
+  };
+
   // Process image with OCR (Tesseract.js)
-  const processImageOCR = async (imageSrc) => {
+  const processImageOCR = async (fullImageSrc, roiImageSrc = null) => {
     setScanning(true);
     setErrorMsg('');
     setDetectedKm('');
     setConfidence(null);
-    setProgressStatus('Preprocessing Speedometer image...');
+    setProgressStatus('Optimizing image for OCR...');
+
+    const targetSrc = roiImageSrc || fullImageSrc;
 
     try {
-      // Step 1: Preprocess Image via Canvas to boost contrast for odometer digits
-      const processedSrc = await preprocessCanvasImage(imageSrc);
+      // Create high-contrast preprocessed versions: Standard & Inverted (for digital LCD displays)
+      const processedSrc = await preprocessCanvasImage(targetSrc, false);
+      const invertedSrc = await preprocessCanvasImage(targetSrc, true);
 
-      setProgressStatus('AI Scanner scanning odometer numbers...');
-      const result = await Tesseract.recognize(processedSrc, 'eng', {
+      setProgressStatus('AI Scanner reading odometer digits...');
+
+      const tesseractOptions = {
         logger: (m) => {
           if (m.status === 'recognizing text') {
             setProgressStatus(`Extracting KM: ${Math.round(m.progress * 100)}%`);
           }
         },
-        tessedit_char_whitelist: '0123456789. KMkm'
-      });
+        tessedit_char_whitelist: '0123456789. KMkm',
+        tessedit_pageseg_mode: '6' // PSM 6: Assume a single uniform block of text
+      };
 
-      const text = result.data.text || '';
-      const conf = result.data.confidence;
-      setConfidence(conf);
+      // Attempt 1: Standard high-contrast cropped image
+      let result = await Tesseract.recognize(processedSrc, 'eng', tesseractOptions);
+      let extractedNumbers = extractOdometerNumbers(result.data.text);
+      let bestConf = result.data.confidence;
 
-      // Extract numbers matching typical vehicle odometer pattern (3 to 7 digits)
-      const numberMatches = text.match(/\b\d{3,7}(\.\d{1,2})?\b/g);
-
-      if (numberMatches && numberMatches.length > 0) {
-        // Pick the largest reasonable number (odometers are usually 4 to 6 digit numbers)
-        const validKms = numberMatches
-          .map((n) => parseFloat(n))
-          .filter((n) => !isNaN(n) && n > 0 && n < 1000000);
-
-        if (validKms.length > 0) {
-          // Sort descending to find main odometer value (ignoring smaller trip meter digits if any)
-          const kmVal = Math.max(...validKms);
-          setDetectedKm(String(kmVal));
-        } else {
-          setErrorMsg('Could not clearly read odometer numbers. Please type manually or take a clearer photo.');
+      // Attempt 2: If attempt 1 failed or has low confidence, try inverted contrast (for LCD digits)
+      if (extractedNumbers.length === 0 || bestConf < 45) {
+        const resultInverted = await Tesseract.recognize(invertedSrc, 'eng', tesseractOptions);
+        const invertedNumbers = extractOdometerNumbers(resultInverted.data.text);
+        if (invertedNumbers.length > 0) {
+          extractedNumbers = invertedNumbers;
+          bestConf = Math.max(bestConf, resultInverted.data.confidence);
         }
+      }
+
+      // Attempt 3: Fallback to full frame image if cropped ROI produced nothing
+      if (extractedNumbers.length === 0 && roiImageSrc && roiImageSrc !== fullImageSrc) {
+        const fullProcessed = await preprocessCanvasImage(fullImageSrc, false);
+        const resultFull = await Tesseract.recognize(fullProcessed, 'eng', { ...tesseractOptions, tessedit_pageseg_mode: '3' });
+        extractedNumbers = extractOdometerNumbers(resultFull.data.text);
+        bestConf = Math.max(bestConf, resultFull.data.confidence);
+      }
+
+      setConfidence(bestConf);
+
+      if (extractedNumbers.length > 0) {
+        // Exclude common dial speed markers (e.g. 20, 40, 60, 80, 100, 120, 140, 160, 180, 200)
+        const dialSpeedMarkers = [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240];
+        const filtered = extractedNumbers.filter((val) => !dialSpeedMarkers.includes(val));
+
+        const kmVal = filtered.length > 0 ? Math.max(...filtered) : Math.max(...extractedNumbers);
+        setDetectedKm(String(kmVal));
       } else {
-        // Fallback: try raw digits extraction
-        const digitsOnly = text.replace(/[^\d.]/g, '');
-        if (digitsOnly.length >= 3) {
-          setDetectedKm(digitsOnly);
-        } else {
-          setErrorMsg('No odometer numbers detected in photo. Please ensure numbers are brightly lit and centered.');
-        }
+        setErrorMsg('Could not clearly read digits. Position numbers inside green box or edit manually below.');
       }
     } catch (err) {
       console.error('OCR Error:', err);
@@ -152,8 +191,8 @@ export const SpeedometerScannerModal = ({ open, onClose, onDetectedKm, fieldName
     }
   };
 
-  // Image Preprocessor: Convert image to high-contrast grayscale for digital/analog speedometers
-  const preprocessCanvasImage = (src) => {
+  // Image Preprocessor: Contrast stretching + Grayscale + Adaptive binarization (Dual pass support)
+  const preprocessCanvasImage = (src, invert = false) => {
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -166,18 +205,31 @@ export const SpeedometerScannerModal = ({ open, onClose, onDetectedKm, fieldName
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const data = imgData.data;
 
-        // Grayscale + Contrast Enhancement algorithm
+        // Step 1: Find min and max intensity for dynamic contrast stretching
+        let minVal = 255;
+        let maxVal = 0;
         for (let i = 0; i < data.length; i += 4) {
-          const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
-          // Apply high contrast threshold
-          const v = avg > 120 ? 255 : 0;
-          data[i] = v;
-          data[i + 1] = v;
-          data[i + 2] = v;
+          const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          if (gray < minVal) minVal = gray;
+          if (gray > maxVal) maxVal = gray;
+        }
+
+        const range = maxVal - minVal || 1;
+
+        // Step 2: Grayscale & Contrast stretching + optional inversion
+        for (let i = 0; i < data.length; i += 4) {
+          const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const norm = ((gray - minVal) / range) * 255;
+          let val = norm > 115 ? 255 : 0;
+          if (invert) val = 255 - val;
+
+          data[i] = val;
+          data[i + 1] = val;
+          data[i + 2] = val;
         }
 
         ctx.putImageData(imgData, 0, 0);
-        resolve(canvas.toDataURL('image/jpeg'));
+        resolve(canvas.toDataURL('image/png'));
       };
       img.onerror = () => resolve(src);
       img.src = src;

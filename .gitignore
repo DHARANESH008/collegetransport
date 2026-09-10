@@ -16,3 +16,6 @@ Thumbs.db
 # Environment & Build artifacts
 .env
 .env.local
+backend/data/*.db
+backend/data/*.lock.db
+backend/data/*.trace.db

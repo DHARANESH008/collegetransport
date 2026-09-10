@@ -25,7 +25,9 @@ import {
   InputAdornment,
   Alert,
   Tabs,
-  Tab
+  Tab,
+  useMediaQuery,
+  useTheme
 } from '@mui/material';
 import { ShieldAlert, DoorOpen, Plus, Edit, Search, Clock, CheckCircle2, AlertTriangle, Bus, LogOut, ArrowRightLeft, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { securityService } from '../../services/securityService';
@@ -36,6 +38,8 @@ import { motion } from 'framer-motion';
 
 export const SecurityDashboard = () => {
   const { t } = useLanguage();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const logTableRef = useRef(null);
 
   const [gateInfo, setGateInfo] = useState(null);
@@ -298,41 +302,42 @@ export const SecurityDashboard = () => {
           background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.9) 100%)',
           border: '1px solid rgba(245, 158, 11, 0.3)',
           boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-          p: { xs: 2.5, sm: 3 }
+          p: { xs: 2, sm: 3 }
         }}
       >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <Box
               sx={{
-                width: 58,
-                height: 58,
+                width: { xs: 46, sm: 58 },
+                height: { xs: 46, sm: 58 },
                 borderRadius: 3.5,
                 background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
                 boxShadow: '0 10px 25px rgba(245, 158, 11, 0.4)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#ffffff'
+                color: '#ffffff',
+                flexShrink: 0
               }}
             >
-              <DoorOpen size={30} />
+              <DoorOpen size={isMobile ? 24 : 30} />
             </Box>
 
             <Box>
-              <Typography variant="overline" sx={{ color: '#fbbf24', fontWeight: 800, letterSpacing: '0.1em' }}>
+              <Typography variant="overline" sx={{ color: '#fbbf24', fontWeight: 800, letterSpacing: '0.1em', fontSize: { xs: '0.65rem', sm: '0.75rem' } }}>
                 {t('security.assignedGate').toUpperCase()}
               </Typography>
-              <Typography variant="h4" sx={{ fontWeight: 900, color: '#f8fafc', letterSpacing: '-0.02em' }}>
+              <Typography variant="h4" sx={{ fontWeight: 900, color: '#f8fafc', letterSpacing: '-0.02em', fontSize: { xs: '1.4rem', sm: '2.1rem' } }}>
                 {gateInfo?.gateName || 'Main Gate'}
               </Typography>
-              <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block' }}>
+              <Typography variant="caption" sx={{ color: '#94a3b8', display: { xs: 'none', sm: 'block' } }}>
                 {t('security.gateOnlyNote')}
               </Typography>
             </Box>
           </Box>
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.04)', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+          <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 1.5, px: 2, py: 1, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.04)', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
             <Clock size={18} color="#60a5fa" />
             <Typography variant="body2" sx={{ color: '#f8fafc', fontWeight: 700 }}>
               Live Gate Movement Terminal
@@ -346,6 +351,7 @@ export const SecurityDashboard = () => {
         <Tabs
           value={movementMode}
           onChange={(e, val) => setMovementMode(val)}
+          variant={isMobile ? "fullWidth" : "standard"}
           textColor="inherit"
           sx={{
             '& .MuiTabs-indicator': {
@@ -357,23 +363,23 @@ export const SecurityDashboard = () => {
         >
           <Tab
             value="GATE_IN"
-            label="📥 GATE-IN (BUS ENTER / ARRIVAL)"
+            label={isMobile ? "📥 GATE-IN" : "📥 GATE-IN (BUS ENTER / ARRIVAL)"}
             sx={{
               fontWeight: 900,
               fontSize: { xs: '0.85rem', sm: '1rem' },
               color: movementMode === 'GATE_IN' ? '#34d399' : '#94a3b8',
-              px: { xs: 2, sm: 3 },
+              px: { xs: 1.5, sm: 3 },
               py: 1.5
             }}
           />
           <Tab
             value="GATE_OUT"
-            label="📤 GATE-OUT (BUS EXIT WITH REASON)"
+            label={isMobile ? "📤 GATE-OUT" : "📤 GATE-OUT (BUS EXIT WITH REASON)"}
             sx={{
               fontWeight: 900,
               fontSize: { xs: '0.85rem', sm: '1rem' },
               color: movementMode === 'GATE_OUT' ? '#fbbf24' : '#94a3b8',
-              px: { xs: 2, sm: 3 },
+              px: { xs: 1.5, sm: 3 },
               py: 1.5
             }}
           />
@@ -613,11 +619,11 @@ export const SecurityDashboard = () => {
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
-              gap: 1.5,
-              maxHeight: 220,
+              gridTemplateColumns: { xs: 'repeat(auto-fill, minmax(95px, 1fr))', sm: 'repeat(auto-fill, minmax(130px, 1fr))' },
+              gap: { xs: 1, sm: 1.5 },
+              maxHeight: { xs: 170, sm: 220 },
               overflowY: 'auto',
-              pr: 1
+              pr: 0.5
             }}
           >
             {matchingBuses.map((b) => {
@@ -627,7 +633,7 @@ export const SecurityDashboard = () => {
                   <Box
                     onClick={() => setSelectedBusNumber(String(b.busNumber))}
                     sx={{
-                      p: 1.5,
+                      p: { xs: 1, sm: 1.5 },
                       borderRadius: 3,
                       cursor: 'pointer',
                       textAlign: 'center',
@@ -645,12 +651,12 @@ export const SecurityDashboard = () => {
                       sx={{
                         fontWeight: 900,
                         color: isSelected ? (movementMode === 'GATE_IN' ? '#34d399' : '#fbbf24') : '#f8fafc',
-                        fontSize: '1.15rem'
+                        fontSize: { xs: '0.95rem', sm: '1.15rem' }
                       }}
                     >
                       Bus #{b.busNumber}
                     </Typography>
-                    <Typography variant="caption" sx={{ color: '#60a5fa', fontWeight: 700, display: 'block' }}>
+                    <Typography variant="caption" sx={{ color: '#60a5fa', fontWeight: 700, display: 'block', fontSize: { xs: '0.7rem', sm: '0.75rem' } }}>
                       {b.routeName || 'Campus'}
                     </Typography>
                   </Box>
@@ -733,79 +739,134 @@ export const SecurityDashboard = () => {
             </Box>
           </Box>
 
-          <TableContainer component={Paper} sx={{ borderRadius: 4, backgroundColor: 'rgba(15, 23, 42, 0.75)' }}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('security.busNumberCol')}</TableCell>
-                  <TableCell>{t('security.regPlateCol')}</TableCell>
-                  <TableCell>{t('driver.routeCol')}</TableCell>
-                  <TableCell>{t('security.gateNameCol')}</TableCell>
-                  <TableCell>{t('security.entryDateCol')}</TableCell>
-                  <TableCell>{t('security.entryTimeCol')}</TableCell>
-                  <TableCell align="right">{t('security.editBusOnlyCol')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredEntries.length === 0 ? (
+          {/* Mobile Card List vs Desktop Table */}
+          {isMobile ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              {filteredEntries.length === 0 ? (
+                <Paper sx={{ p: 3, textAlign: 'center', color: '#94a3b8', borderRadius: 3, backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                  {t('security.noEntriesToday')}
+                </Paper>
+              ) : (
+                filteredEntries.map((entry) => (
+                  <Paper
+                    key={entry.id}
+                    sx={{
+                      p: 2,
+                      borderRadius: 3,
+                      backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1.2
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Chip label={`Bus #${entry.busNumber}`} color="success" size="small" sx={{ fontWeight: 900, borderRadius: 2 }} />
+                      <Typography variant="caption" sx={{ color: '#60a5fa', fontWeight: 800, backgroundColor: 'rgba(96, 165, 250, 0.15)', px: 1.2, py: 0.4, borderRadius: 1.5 }}>
+                        ⏱️ {entry.entryTime ? String(entry.entryTime).substring(0, 8) : '-'}
+                      </Typography>
+                    </Box>
+
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 0.5 }}>
+                      <Box>
+                        <Typography variant="body2" sx={{ color: '#f8fafc', fontWeight: 800 }}>
+                          {entry.registrationNumber}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                          Route: <strong style={{ color: '#cbd5e1' }}>{entry.routeName || 'Campus Shuttle'}</strong> • {entry.gateName}
+                        </Typography>
+                      </Box>
+
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="info"
+                        startIcon={<Edit size={14} />}
+                        onClick={() => handleOpenEdit(entry)}
+                        sx={{ borderRadius: 2, fontWeight: 700, fontSize: '0.75rem', px: 1.5, py: 0.5 }}
+                      >
+                        Edit #
+                      </Button>
+                    </Box>
+                  </Paper>
+                ))
+              )}
+            </Box>
+          ) : (
+            <TableContainer component={Paper} sx={{ borderRadius: 4, backgroundColor: 'rgba(15, 23, 42, 0.75)' }}>
+              <Table>
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 4, color: '#94a3b8' }}>
-                      {t('security.noEntriesToday')}
-                    </TableCell>
+                    <TableCell>{t('security.busNumberCol')}</TableCell>
+                    <TableCell>{t('security.regPlateCol')}</TableCell>
+                    <TableCell>{t('driver.routeCol')}</TableCell>
+                    <TableCell>{t('security.gateNameCol')}</TableCell>
+                    <TableCell>{t('security.entryDateCol')}</TableCell>
+                    <TableCell>{t('security.entryTimeCol')}</TableCell>
+                    <TableCell align="right">{t('security.editBusOnlyCol')}</TableCell>
                   </TableRow>
-                ) : (
-                  filteredEntries.map((entry) => (
-                    <TableRow key={entry.id} hover>
-                      <TableCell>
-                        <Chip
-                          label={`Bus #${entry.busNumber}`}
-                          color="success"
-                          sx={{ fontWeight: 800, borderRadius: 2 }}
-                        />
-                      </TableCell>
-                      <TableCell sx={{ color: '#f8fafc', fontWeight: 700 }}>
-                        {entry.registrationNumber}
-                      </TableCell>
-                      <TableCell sx={{ color: '#cbd5e1' }}>
-                        {entry.routeName || '-'}
-                      </TableCell>
-                      <TableCell sx={{ color: '#fbbf24', fontWeight: 700 }}>
-                        {entry.gateName}
-                      </TableCell>
-                      <TableCell sx={{ color: '#cbd5e1' }}>
-                        {entry.entryDate}
-                      </TableCell>
-                      <TableCell sx={{ color: '#60a5fa', fontWeight: 800, fontSize: '0.95rem' }}>
-                        {entry.entryTime ? String(entry.entryTime).substring(0, 8) : '-'}
-                      </TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="info"
-                          startIcon={<Edit size={14} />}
-                          onClick={() => handleOpenEdit(entry)}
-                          sx={{ borderRadius: 2, fontWeight: 700 }}
-                        >
-                          Edit Bus #
-                        </Button>
+                </TableHead>
+                <TableBody>
+                  {filteredEntries.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} align="center" sx={{ py: 4, color: '#94a3b8' }}>
+                        {t('security.noEntriesToday')}
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                  ) : (
+                    filteredEntries.map((entry) => (
+                      <TableRow key={entry.id} hover>
+                        <TableCell>
+                          <Chip
+                            label={`Bus #${entry.busNumber}`}
+                            color="success"
+                            sx={{ fontWeight: 800, borderRadius: 2 }}
+                          />
+                        </TableCell>
+                        <TableCell sx={{ color: '#f8fafc', fontWeight: 700 }}>
+                          {entry.registrationNumber}
+                        </TableCell>
+                        <TableCell sx={{ color: '#cbd5e1' }}>
+                          {entry.routeName || '-'}
+                        </TableCell>
+                        <TableCell sx={{ color: '#fbbf24', fontWeight: 700 }}>
+                          {entry.gateName}
+                        </TableCell>
+                        <TableCell sx={{ color: '#cbd5e1' }}>
+                          {entry.entryDate}
+                        </TableCell>
+                        <TableCell sx={{ color: '#60a5fa', fontWeight: 800, fontSize: '0.95rem' }}>
+                          {entry.entryTime ? String(entry.entryTime).substring(0, 8) : '-'}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="info"
+                            startIcon={<Edit size={14} />}
+                            onClick={() => handleOpenEdit(entry)}
+                            sx={{ borderRadius: 2, fontWeight: 700 }}
+                          >
+                            Edit Bus #
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </Box>
       ) : (
-        /* GATE-OUT Table */
+        /* GATE-OUT Section */
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
             <Typography variant="h6" sx={{ fontWeight: 800, color: '#f8fafc' }}>
               📤 Today's Gate-Out Movements ({filteredOutings.length})
             </Typography>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
               <Button
                 variant="contained"
                 color="secondary"
@@ -822,9 +883,9 @@ export const SecurityDashboard = () => {
                     { label: 'Exit Time', key: 'exitTime' }
                   ])
                 }
-                sx={{ borderRadius: 2.5, fontWeight: 800, px: 2 }}
+                sx={{ borderRadius: 2.5, fontWeight: 800, px: 2, flexGrow: { xs: 1, sm: 0 } }}
               >
-                Export CSV
+                CSV
               </Button>
 
               <Button
@@ -835,9 +896,9 @@ export const SecurityDashboard = () => {
                 onClick={() =>
                   reportService.exportGateLogsToExcel(filteredOutings, 'Gate-Out Campus Outings', 'Gate_Out_Outings')
                 }
-                sx={{ borderRadius: 2.5, fontWeight: 800, px: 2 }}
+                sx={{ borderRadius: 2.5, fontWeight: 800, px: 2, flexGrow: { xs: 1, sm: 0 } }}
               >
-                Excel (.xlsx)
+                Excel
               </Button>
 
               <Button
@@ -848,17 +909,17 @@ export const SecurityDashboard = () => {
                 onClick={() =>
                   reportService.exportGateLogsToPdf(filteredOutings, 'Gate-Out Campus Outings', 'Gate_Out_Outings')
                 }
-                sx={{ borderRadius: 2.5, fontWeight: 800, px: 2 }}
+                sx={{ borderRadius: 2.5, fontWeight: 800, px: 2, flexGrow: { xs: 1, sm: 0 } }}
               >
-                PDF Report
+                PDF
               </Button>
 
               <TextField
                 size="small"
-                placeholder="Search outings by Bus # or Reason..."
+                placeholder="Search outings..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                sx={{ minWidth: 240 }}
+                sx={{ minWidth: { xs: '100%', sm: 240 } }}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
@@ -870,65 +931,107 @@ export const SecurityDashboard = () => {
             </Box>
           </Box>
 
-          <TableContainer component={Paper} sx={{ borderRadius: 4, backgroundColor: 'rgba(15, 23, 42, 0.75)' }}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Bus Number</TableCell>
-                  <TableCell>Registration Plate</TableCell>
-                  <TableCell>Route Name</TableCell>
-                  <TableCell>Gate Name</TableCell>
-                  <TableCell>Exit Reason</TableCell>
-                  <TableCell>Exit Date</TableCell>
-                  <TableCell>Exit Time</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredOutings.length === 0 ? (
+          {isMobile ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              {filteredOutings.length === 0 ? (
+                <Paper sx={{ p: 3, textAlign: 'center', color: '#94a3b8', borderRadius: 3, backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+                  No bus gate-out exits recorded today yet.
+                </Paper>
+              ) : (
+                filteredOutings.map((outing) => (
+                  <Paper
+                    key={outing.id}
+                    sx={{
+                      p: 2,
+                      borderRadius: 3,
+                      backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                      border: '1px solid rgba(245, 158, 11, 0.3)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1.2
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Chip label={`Bus #${outing.busNumber}`} color="warning" size="small" sx={{ fontWeight: 900, borderRadius: 2 }} />
+                      <Typography variant="caption" sx={{ color: '#fbbf24', fontWeight: 800, backgroundColor: 'rgba(251, 191, 36, 0.15)', px: 1.2, py: 0.4, borderRadius: 1.5 }}>
+                        ⏱️ {outing.exitTime ? String(outing.exitTime).substring(0, 8) : '-'}
+                      </Typography>
+                    </Box>
+
+                    <Box sx={{ pt: 0.5 }}>
+                      <Chip label={outing.exitReason} size="small" variant="outlined" color="warning" sx={{ fontWeight: 800, borderRadius: 2, mb: 1 }} />
+                      <Typography variant="body2" sx={{ color: '#f8fafc', fontWeight: 800 }}>
+                        {outing.registrationNumber} • {outing.routeName || 'Campus'}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                        Exit Gate: <strong style={{ color: '#fbbf24' }}>{outing.gateName}</strong>
+                      </Typography>
+                    </Box>
+                  </Paper>
+                ))
+              )}
+            </Box>
+          ) : (
+            <TableContainer component={Paper} sx={{ borderRadius: 4, backgroundColor: 'rgba(15, 23, 42, 0.75)' }}>
+              <Table>
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={7} align="center" sx={{ py: 4, color: '#94a3b8' }}>
-                      No bus gate-out exits recorded today yet.
-                    </TableCell>
+                    <TableCell>Bus Number</TableCell>
+                    <TableCell>Registration Plate</TableCell>
+                    <TableCell>Route Name</TableCell>
+                    <TableCell>Gate Name</TableCell>
+                    <TableCell>Exit Reason</TableCell>
+                    <TableCell>Exit Date</TableCell>
+                    <TableCell>Exit Time</TableCell>
                   </TableRow>
-                ) : (
-                  filteredOutings.map((outing) => (
-                    <TableRow key={outing.id} hover>
-                      <TableCell>
-                        <Chip
-                          label={`Bus #${outing.busNumber}`}
-                          color="warning"
-                          sx={{ fontWeight: 800, borderRadius: 2 }}
-                        />
-                      </TableCell>
-                      <TableCell sx={{ color: '#f8fafc', fontWeight: 700 }}>
-                        {outing.registrationNumber}
-                      </TableCell>
-                      <TableCell sx={{ color: '#cbd5e1' }}>
-                        {outing.routeName || '-'}
-                      </TableCell>
-                      <TableCell sx={{ color: '#fbbf24', fontWeight: 700 }}>
-                        {outing.gateName}
-                      </TableCell>
-                      <TableCell>
-                        <Chip
-                          label={outing.exitReason}
-                          variant="outlined"
-                          color="warning"
-                          sx={{ fontWeight: 800, borderRadius: 2 }}
-                        />
-                      </TableCell>
-                      <TableCell sx={{ color: '#cbd5e1' }}>
-                        {outing.outingDate}
-                      </TableCell>
-                      <TableCell sx={{ color: '#f59e0b', fontWeight: 800, fontSize: '0.95rem' }}>
-                        {outing.exitTime ? String(outing.exitTime).substring(0, 8) : '-'}
+                </TableHead>
+                <TableBody>
+                  {filteredOutings.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} align="center" sx={{ py: 4, color: '#94a3b8' }}>
+                        No bus gate-out exits recorded today yet.
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                  ) : (
+                    filteredOutings.map((outing) => (
+                      <TableRow key={outing.id} hover>
+                        <TableCell>
+                          <Chip
+                            label={`Bus #${outing.busNumber}`}
+                            color="warning"
+                            sx={{ fontWeight: 800, borderRadius: 2 }}
+                          />
+                        </TableCell>
+                        <TableCell sx={{ color: '#f8fafc', fontWeight: 700 }}>
+                          {outing.registrationNumber}
+                        </TableCell>
+                        <TableCell sx={{ color: '#cbd5e1' }}>
+                          {outing.routeName || '-'}
+                        </TableCell>
+                        <TableCell sx={{ color: '#fbbf24', fontWeight: 700 }}>
+                          {outing.gateName}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            label={outing.exitReason}
+                            variant="outlined"
+                            color="warning"
+                            sx={{ fontWeight: 800, borderRadius: 2 }}
+                          />
+                        </TableCell>
+                        <TableCell sx={{ color: '#cbd5e1' }}>
+                          {outing.outingDate}
+                        </TableCell>
+                        <TableCell sx={{ color: '#f59e0b', fontWeight: 800, fontSize: '0.95rem' }}>
+                          {outing.exitTime ? String(outing.exitTime).substring(0, 8) : '-'}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </Box>
       )}
 

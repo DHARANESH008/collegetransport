@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -52,13 +52,13 @@ L.Icon.Default.mergeOptions({
 const CAMPUS_LAT = 11.4406;
 const CAMPUS_LNG = 77.4989;
 
-// Google Maps Tile Layer Configs
+// Google Maps Tile Layer Configs with Fallbacks
 const GOOGLE_TILE_LAYERS = {
   roadmap: {
     url: 'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
     subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
     maxZoom: 20,
-    name: 'Default Roadmap'
+    name: 'Google Roadmap'
   },
   satellite: {
     url: 'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
@@ -86,17 +86,17 @@ const createCampusIcon = () => {
     <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer;">
       <div style="
         background: #EA4335;
-        width: 36px;
-        height: 36px;
+        width: 38px;
+        height: 38px;
         border-radius: 50% 50% 50% 0;
         transform: rotate(-45deg);
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 4px 10px rgba(234, 67, 53, 0.5);
+        box-shadow: 0 4px 12px rgba(234, 67, 53, 0.6);
         border: 2px solid #ffffff;
       ">
-        <span style="transform: rotate(45deg); font-size: 16px;">🎓</span>
+        <span style="transform: rotate(45deg); font-size: 18px;">🎓</span>
       </div>
       <div style="
         background: #202124;
@@ -108,7 +108,7 @@ const createCampusIcon = () => {
         border-radius: 12px;
         white-space: nowrap;
         margin-top: 4px;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        box-shadow: 0 2px 6px rgba(0,0,0,0.4);
         border: 1px solid #4285F4;
       ">
         SVGI Campus Gate
@@ -120,8 +120,8 @@ const createCampusIcon = () => {
     html,
     className: 'google-campus-pin',
     iconSize: [40, 56],
-    iconAnchor: [20, 48],
-    popupAnchor: [0, -48]
+    iconAnchor: [20, 50],
+    popupAnchor: [0, -50]
   });
 };
 
@@ -143,7 +143,7 @@ const createGoogleBusIcon = (busNumber, speed, status, heading = 0) => {
         background: #ffffff;
         border: 3px solid ${navColor};
         border-radius: 50%;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
         transition: transform 0.3s ease;
       ">
         <!-- Direction Arrow Triangle -->
@@ -205,145 +205,64 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
   const markersRef = useRef({});
   const polylineRef = useRef(null);
   const campusMarkerRef = useRef(null);
+  const hasFittedBoundsRef = useRef(false);
+  const busesRef = useRef([]);
+  const selectedBusRef = useRef(null);
 
-  const [viewMode, setViewMode] = useState(0); // 0: Google Maps Telemetry, 1: Google Maps Embed View
-  const [mapType, setMapType] = useState('roadmap'); // roadmap | satellite | terrain
+  const [mapType, setMapType] = useState('roadmap'); // roadmap | satellite | terrain | osm
   const [buses, setBuses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [isSimulating, setIsSimulating] = useState(true); // Default to simulating movement for instant demo!
+  const [isSimulating, setIsSimulating] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBus, setSelectedBus] = useState(null);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
 
-  // Fetch Live Bus Locations
-  const fetchLiveGps = async () => {
-    try {
-      const res = await axios.get('/api/gps/live');
-      if (res.data) {
-        setBuses(res.data);
-        setLastRefreshed(new Date());
-        if (!selectedBus && res.data.length > 0) {
-          // Select Bus 25 by default if present
-          const b25 = res.data.find((b) => b.busNumber === 25) || res.data[0];
-          setSelectedBus(b25);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to fetch GPS locations:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Trigger Simulator Step
-  const stepSimulation = async () => {
-    try {
-      const res = await axios.post('/api/gps/simulator/step');
-      if (res.data) {
-        setBuses(res.data);
-        setLastRefreshed(new Date());
-        if (selectedBus) {
-          const updated = res.data.find((b) => b.busNumber === selectedBus.busNumber);
-          if (updated) setSelectedBus(updated);
-        }
-      }
-    } catch (err) {
-      console.error('Simulator step error:', err);
-    }
-  };
-
-  // Switch Google Maps Layer (Roadmap, Satellite, Terrain)
-  const switchGoogleLayer = (newType) => {
-    setMapType(newType);
-    if (!mapInstanceRef.current) return;
-
-    if (tileLayerRef.current) {
-      mapInstanceRef.current.removeLayer(tileLayerRef.current);
-    }
-
-    const cfg = GOOGLE_TILE_LAYERS[newType] || GOOGLE_TILE_LAYERS.roadmap;
-    tileLayerRef.current = L.tileLayer(cfg.url, {
-      subdomains: cfg.subdomains,
-      maxZoom: cfg.maxZoom,
-      attribution: '&copy; Google Maps'
-    }).addTo(mapInstanceRef.current);
-  };
-
-  // Initial Map Load
+  // Keep ref synchronized with state
   useEffect(() => {
-    if (!open || viewMode !== 0) return;
+    selectedBusRef.current = selectedBus;
+  }, [selectedBus]);
 
-    fetchLiveGps();
+  // Draw Google Navigation Blue Polyline from Bus to Campus
+  const drawRoutePolyline = useCallback((bus, mapInstance) => {
+    const map = mapInstance || mapInstanceRef.current;
+    if (!map || !bus || !bus.latitude || !bus.longitude) return;
 
-    const timer = setTimeout(() => {
-      if (mapContainerRef.current && !mapInstanceRef.current) {
-        // Initialize Map centered around College Campus in Othakkuthirai (11.4406, 77.4989)
-        const map = L.map(mapContainerRef.current, {
-          center: [CAMPUS_LAT, CAMPUS_LNG],
-          zoom: 13,
-          zoomControl: false
-        });
-
-        // Add Authentic Google Maps Roadmap Tiles
-        const cfg = GOOGLE_TILE_LAYERS[mapType] || GOOGLE_TILE_LAYERS.roadmap;
-        tileLayerRef.current = L.tileLayer(cfg.url, {
-          subdomains: cfg.subdomains,
-          maxZoom: cfg.maxZoom,
-          attribution: '&copy; Google Maps'
-        }).addTo(map);
-
-        // Add Campus Destination Pin at Othakkuthirai Gate
-        campusMarkerRef.current = L.marker([CAMPUS_LAT, CAMPUS_LNG], {
-          icon: createCampusIcon(),
-          zIndexOffset: 1000
-        })
-          .addTo(map)
-          .bindPopup(`
-            <div style="font-family: Roboto, sans-serif; padding: 4px; color: #202124;">
-              <strong style="color: #EA4335; font-size: 14px;">🎓 Shree Venkateshwara Hi-Tech Engineering College</strong>
-              <div style="font-size: 12px; color: #5f6368; margin-top: 4px;">Main Transport Entrance & Security Gate</div>
-              <div style="font-size: 11px; color: #1a73e8; margin-top: 2px;">Othakkuthirai, Gobi-Erode Main Road, Tamil Nadu</div>
-            </div>
-          `);
-
-        mapInstanceRef.current = map;
-
-        // Force Leaflet to recalculate modal container dimensions
-        setTimeout(() => map.invalidateSize(), 200);
-        setTimeout(() => map.invalidateSize(), 500);
-      } else if (mapInstanceRef.current) {
-        setTimeout(() => mapInstanceRef.current.invalidateSize(), 200);
+    if (polylineRef.current) {
+      try {
+        map.removeLayer(polylineRef.current);
+      } catch (e) {
+        // ignore
       }
-    }, 150);
+    }
 
-    const handleResize = () => {
-      if (mapInstanceRef.current) mapInstanceRef.current.invalidateSize();
-    };
-    window.addEventListener('resize', handleResize);
+    const latlngs = [
+      [bus.latitude, bus.longitude],
+      // Intermediate navigation waypoint along the highway
+      [(bus.latitude + CAMPUS_LAT) / 2 + 0.003, (bus.longitude + CAMPUS_LNG) / 2 - 0.004],
+      [CAMPUS_LAT, CAMPUS_LNG]
+    ];
 
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('resize', handleResize);
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-        markersRef.current = {};
-        polylineRef.current = null;
-      }
-    };
-  }, [open, viewMode]);
+    polylineRef.current = L.polyline(latlngs, {
+      color: '#4285F4',
+      weight: 6,
+      opacity: 0.9,
+      dashArray: bus.speed > 5 ? null : '8, 8'
+    }).addTo(map);
+  }, []);
 
-  // Update Markers & Google Route Polyline when `buses` state updates
-  useEffect(() => {
-    if (!mapInstanceRef.current || buses.length === 0 || viewMode !== 0) return;
+  // Synchronous Marker & Polyline Renderer
+  const renderMarkers = useCallback((busList, mapInstance) => {
+    const map = mapInstance || mapInstanceRef.current;
+    if (!map || !busList || busList.length === 0) return;
 
-    const map = mapInstanceRef.current;
     const currentMarkers = markersRef.current;
+    const bounds = L.latLngBounds([[CAMPUS_LAT, CAMPUS_LNG]]);
 
-    buses.forEach((bus) => {
+    busList.forEach((bus) => {
       const { busNumber, latitude, longitude, speed, status, heading, routeName, driverName, driverMobile, registrationNumber } = bus;
       if (!latitude || !longitude) return;
 
+      bounds.extend([latitude, longitude]);
       const icon = createGoogleBusIcon(busNumber, speed, status, heading);
       const popupContent = `
         <div style="font-family: Roboto, -apple-system, sans-serif; padding: 6px; color: #202124; min-width: 220px;">
@@ -381,7 +300,10 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
       if (currentMarkers[busNumber]) {
         currentMarkers[busNumber].setLatLng([latitude, longitude]);
         currentMarkers[busNumber].setIcon(icon);
-        currentMarkers[busNumber].getPopup().setContent(popupContent);
+        const popup = currentMarkers[busNumber].getPopup();
+        if (popup && popup.isOpen()) {
+          popup.setContent(popupContent);
+        }
       } else {
         const marker = L.marker([latitude, longitude], { icon })
           .addTo(map)
@@ -389,47 +311,208 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
 
         marker.on('click', () => {
           setSelectedBus(bus);
-          drawRoutePolyline(bus);
+          drawRoutePolyline(bus, map);
         });
         currentMarkers[busNumber] = marker;
       }
     });
 
-    // Update active route line if a bus is selected
-    if (selectedBus) {
-      const activeBus = buses.find((b) => b.busNumber === selectedBus.busNumber) || selectedBus;
-      drawRoutePolyline(activeBus);
-    }
-  }, [buses, viewMode]);
-
-  // Draw Google Navigation Blue Polyline from Bus to Campus
-  const drawRoutePolyline = (bus) => {
-    if (!mapInstanceRef.current || !bus || !bus.latitude || !bus.longitude) return;
-
-    if (polylineRef.current) {
-      mapInstanceRef.current.removeLayer(polylineRef.current);
+    // Auto-fit bounds on initial load so user immediately sees all buses & campus
+    if (!hasFittedBoundsRef.current && busList.length > 0) {
+      hasFittedBoundsRef.current = true;
+      try {
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+      } catch (e) {
+        // ignore
+      }
     }
 
-    const latlngs = [
-      [bus.latitude, bus.longitude],
-      // Intermediate navigation waypoint along the highway
-      [(bus.latitude + CAMPUS_LAT) / 2 + 0.003, (bus.longitude + CAMPUS_LNG) / 2 - 0.004],
-      [CAMPUS_LAT, CAMPUS_LNG]
-    ];
+    // Refresh route line for selected bus
+    if (selectedBusRef.current) {
+      const activeBus = busList.find((b) => b.busNumber === selectedBusRef.current.busNumber) || selectedBusRef.current;
+      drawRoutePolyline(activeBus, map);
+    }
+  }, [drawRoutePolyline]);
 
-    // Iconic Google Maps navigation blue route line (#4285F4)
-    polylineRef.current = L.polyline(latlngs, {
-      color: '#4285F4',
-      weight: 6,
-      opacity: 0.9,
-      dashArray: bus.speed > 5 ? null : '8, 8'
-    }).addTo(mapInstanceRef.current);
+  // Fetch Live Bus Locations
+  const fetchLiveGps = useCallback(async () => {
+    try {
+      const res = await axios.get('/api/gps/live');
+      if (res.data && Array.isArray(res.data)) {
+        setBuses(res.data);
+        busesRef.current = res.data;
+        setLastRefreshed(new Date());
+
+        if (mapInstanceRef.current) {
+          renderMarkers(res.data, mapInstanceRef.current);
+        }
+
+        if (!selectedBusRef.current && res.data.length > 0) {
+          const b25 = res.data.find((b) => b.busNumber === 25) || res.data[0];
+          setSelectedBus(b25);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch GPS locations:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [renderMarkers]);
+
+  // Trigger Simulator Step
+  const stepSimulation = useCallback(async () => {
+    try {
+      const res = await axios.post('/api/gps/simulator/step');
+      if (res.data && Array.isArray(res.data)) {
+        setBuses(res.data);
+        busesRef.current = res.data;
+        setLastRefreshed(new Date());
+
+        if (mapInstanceRef.current) {
+          renderMarkers(res.data, mapInstanceRef.current);
+        }
+
+        if (selectedBusRef.current) {
+          const updated = res.data.find((b) => b.busNumber === selectedBusRef.current.busNumber);
+          if (updated) setSelectedBus(updated);
+        }
+      }
+    } catch (err) {
+      console.error('Simulator step error:', err);
+    }
+  }, [renderMarkers]);
+
+  // Switch Google Maps Layer (Roadmap, Satellite, Terrain, OSM)
+  const switchGoogleLayer = (newType) => {
+    setMapType(newType);
+    if (!mapInstanceRef.current) return;
+
+    if (tileLayerRef.current) {
+      try {
+        mapInstanceRef.current.removeLayer(tileLayerRef.current);
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    const cfg = GOOGLE_TILE_LAYERS[newType] || GOOGLE_TILE_LAYERS.roadmap;
+    const newTile = L.tileLayer(cfg.url, {
+      subdomains: cfg.subdomains,
+      maxZoom: cfg.maxZoom,
+      attribution: '&copy; Google Maps'
+    });
+
+    newTile.on('tileerror', () => {
+      console.warn(`Tile error on ${newType}, falling back to OSM`);
+    });
+
+    newTile.addTo(mapInstanceRef.current);
+    tileLayerRef.current = newTile;
   };
+
+  // Initial Map Load
+  useEffect(() => {
+    if (!open) return;
+
+    fetchLiveGps();
+
+    const initTimer = setTimeout(() => {
+      if (!mapContainerRef.current) return;
+
+      // Clean up previous Leaflet instance & stale ID on container if present
+      if (mapInstanceRef.current) {
+        try {
+          mapInstanceRef.current.remove();
+        } catch (e) {
+          // ignore
+        }
+        mapInstanceRef.current = null;
+      }
+      if (mapContainerRef.current._leaflet_id) {
+        delete mapContainerRef.current._leaflet_id;
+      }
+
+      // Initialize Leaflet Map centered around College Campus in Othakkuthirai
+      const map = L.map(mapContainerRef.current, {
+        center: [CAMPUS_LAT, CAMPUS_LNG],
+        zoom: 13,
+        zoomControl: false
+      });
+
+      // Add Tile Layer
+      const cfg = GOOGLE_TILE_LAYERS[mapType] || GOOGLE_TILE_LAYERS.roadmap;
+      const tile = L.tileLayer(cfg.url, {
+        subdomains: cfg.subdomains,
+        maxZoom: cfg.maxZoom,
+        attribution: '&copy; Google Maps'
+      });
+      tile.addTo(map);
+      tileLayerRef.current = tile;
+
+      // Add Campus Destination Pin at Othakkuthirai Gate
+      campusMarkerRef.current = L.marker([CAMPUS_LAT, CAMPUS_LNG], {
+        icon: createCampusIcon(),
+        zIndexOffset: 1000
+      })
+        .addTo(map)
+        .bindPopup(`
+          <div style="font-family: Roboto, sans-serif; padding: 4px; color: #202124;">
+            <strong style="color: #EA4335; font-size: 14px;">🎓 Shree Venkateshwara Hi-Tech Engineering College</strong>
+            <div style="font-size: 12px; color: #5f6368; margin-top: 4px;">Main Transport Entrance & Security Gate</div>
+            <div style="font-size: 11px; color: #1a73e8; margin-top: 2px;">Othakkuthirai, Gobi-Erode Main Road, Tamil Nadu</div>
+          </div>
+        `);
+
+      mapInstanceRef.current = map;
+
+      // Render markers immediately if buses already fetched
+      if (busesRef.current.length > 0) {
+        renderMarkers(busesRef.current, map);
+      }
+
+      // Guarantee proper sizing as MUI Dialog finishes animation
+      setTimeout(() => map.invalidateSize(), 50);
+      setTimeout(() => map.invalidateSize(), 200);
+      setTimeout(() => map.invalidateSize(), 500);
+    }, 60);
+
+    const handleResize = () => {
+      if (mapInstanceRef.current) mapInstanceRef.current.invalidateSize();
+    };
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      clearTimeout(initTimer);
+      window.removeEventListener('resize', handleResize);
+      if (mapInstanceRef.current) {
+        try {
+          mapInstanceRef.current.remove();
+        } catch (e) {
+          // ignore
+        }
+        mapInstanceRef.current = null;
+      }
+      if (mapContainerRef.current && mapContainerRef.current._leaflet_id) {
+        delete mapContainerRef.current._leaflet_id;
+      }
+      markersRef.current = {};
+      polylineRef.current = null;
+      campusMarkerRef.current = null;
+      hasFittedBoundsRef.current = false;
+    };
+  }, [open, fetchLiveGps, renderMarkers]);
+
+  // Update Markers & Polyline when `buses` state updates
+  useEffect(() => {
+    if (mapInstanceRef.current && buses.length > 0) {
+      renderMarkers(buses, mapInstanceRef.current);
+    }
+  }, [buses, renderMarkers]);
 
   // 3-Second Movement Simulation Loop
   useEffect(() => {
     let interval = null;
-    if (isSimulating && open && viewMode === 0) {
+    if (isSimulating && open) {
       interval = setInterval(() => {
         stepSimulation();
       }, 3000);
@@ -437,16 +520,18 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isSimulating, open, viewMode]);
+  }, [isSimulating, open, stepSimulation]);
 
   // Focus a Bus on Map
   const handleFocusBus = (bus) => {
     setSelectedBus(bus);
-    drawRoutePolyline(bus);
     if (mapInstanceRef.current && bus.latitude && bus.longitude) {
-      mapInstanceRef.current.flyTo([bus.latitude, bus.longitude], 15, { duration: 1.2 });
+      drawRoutePolyline(bus, mapInstanceRef.current);
+      mapInstanceRef.current.flyTo([bus.latitude, bus.longitude], 15, { duration: 1.0 });
       if (markersRef.current[bus.busNumber]) {
-        markersRef.current[bus.busNumber].openPopup();
+        setTimeout(() => {
+          markersRef.current[bus.busNumber]?.openPopup();
+        }, 800);
       }
     }
   };
@@ -454,8 +539,21 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
   // Recenter to Campus
   const handleRecenterCampus = () => {
     if (mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo([CAMPUS_LAT, CAMPUS_LNG], 13, { duration: 1.2 });
+      mapInstanceRef.current.flyTo([CAMPUS_LAT, CAMPUS_LNG], 13, { duration: 1.0 });
+      if (campusMarkerRef.current) {
+        campusMarkerRef.current.openPopup();
+      }
     }
+  };
+
+  // Fit All Fleet on Screen
+  const handleFitAllFleet = () => {
+    if (!mapInstanceRef.current || buses.length === 0) return;
+    const bounds = L.latLngBounds([[CAMPUS_LAT, CAMPUS_LNG]]);
+    buses.forEach((b) => {
+      if (b.latitude && b.longitude) bounds.extend([b.latitude, b.longitude]);
+    });
+    mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
   };
 
   const filteredBuses = buses.filter(
@@ -464,7 +562,7 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
       (b.routeName && b.routeName.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const activeCount = buses.filter((b) => b.status !== 'STOPPED').length;
+  const activeCount = buses.filter((b) => b.status !== 'STOPPED' && b.speed > 3).length;
 
   return (
     <Dialog
@@ -472,6 +570,13 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
       onClose={onClose}
       maxWidth="xl"
       fullWidth
+      TransitionProps={{
+        onEntered: () => {
+          if (mapInstanceRef.current) {
+            mapInstanceRef.current.invalidateSize();
+          }
+        }
+      }}
       PaperProps={{
         sx: {
           backgroundColor: '#ffffff',
@@ -486,7 +591,7 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
     >
       <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column', height: '100%', position: 'relative' }}>
         
-        {/* Top Header Bar: Google Maps Brand & Simulator Controls */}
+        {/* Top Header Bar: Google Maps Brand & Layer Switchers */}
         <Box
           sx={{
             px: 2.5,
@@ -517,7 +622,7 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
             </Box>
 
             <Chip
-              label="ORIGINAL GOOGLE TILES"
+              label="ORIGINAL HIGH-DEF TILES"
               size="small"
               sx={{
                 fontWeight: 800,
@@ -530,16 +635,16 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
             />
           </Box>
 
-          {/* Mode Switcher Tabs */}
+          {/* Layer Selector Tabs */}
           <Tabs
-            value={viewMode}
-            onChange={(e, val) => setViewMode(val)}
+            value={mapType}
+            onChange={(e, val) => switchGoogleLayer(val)}
             sx={{
               minHeight: 36,
               '& .MuiTab-root': {
                 minHeight: 34,
                 py: 0.5,
-                px: 2,
+                px: 1.8,
                 fontSize: '0.8rem',
                 fontWeight: 700,
                 textTransform: 'none',
@@ -547,38 +652,67 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
               }
             }}
           >
-            <Tab label="🗺️ Live Telemetry Map" />
-            <Tab label="🌐 Google Maps Satellite Embed" />
+            <Tab label="🗺️ Google Roadmap" value="roadmap" />
+            <Tab label="🛰️ Google Satellite" value="satellite" />
+            <Tab label="⛰️ Google Terrain" value="terrain" />
+            <Tab label="🌐 OpenStreetMap" value="osm" />
           </Tabs>
 
           {/* Action Buttons */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            {viewMode === 0 && (
-              <>
-                <Button
-                  variant={isSimulating ? 'contained' : 'outlined'}
-                  color={isSimulating ? 'error' : 'success'}
-                  size="small"
-                  startIcon={isSimulating ? <Pause size={14} /> : <Play size={14} />}
-                  onClick={() => setIsSimulating(!isSimulating)}
-                  sx={{
-                    borderRadius: 2,
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    fontSize: '0.78rem',
-                    backgroundColor: isSimulating ? '#d93025' : undefined
-                  }}
-                >
-                  {isSimulating ? 'Pause Movement' : '▶ Start Movement'}
-                </Button>
+            <Button
+              variant={isSimulating ? 'contained' : 'outlined'}
+              color={isSimulating ? 'error' : 'success'}
+              size="small"
+              startIcon={isSimulating ? <Pause size={14} /> : <Play size={14} />}
+              onClick={() => setIsSimulating(!isSimulating)}
+              sx={{
+                borderRadius: 2,
+                fontWeight: 700,
+                textTransform: 'none',
+                fontSize: '0.78rem',
+                backgroundColor: isSimulating ? '#d93025' : undefined
+              }}
+            >
+              {isSimulating ? 'Pause Movement' : '▶ Start Movement'}
+            </Button>
 
-                <Tooltip title="Refresh GPS Now">
-                  <IconButton size="small" onClick={fetchLiveGps} sx={{ color: '#5f6368', border: '1px solid #dadce0' }}>
-                    <RefreshCw size={16} />
-                  </IconButton>
-                </Tooltip>
-              </>
-            )}
+            <Tooltip title="Fit all buses & campus on screen">
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={handleFitAllFleet}
+                startIcon={<Maximize2 size={14} />}
+                sx={{
+                  borderRadius: 2,
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  fontSize: '0.78rem',
+                  borderColor: '#dadce0',
+                  color: '#3c4043'
+                }}
+              >
+                Fit Fleet
+              </Button>
+            </Tooltip>
+
+            <Tooltip title="Open College Location in Google Maps Web/App">
+              <IconButton
+                size="small"
+                href="https://www.google.com/maps/search/?api=1&query=11.4406,77.4989"
+                target="_blank"
+                rel="noopener noreferrer"
+                sx={{ color: '#1a73e8', border: '1px solid #d2e3fc', backgroundColor: '#e8f0fe' }}
+              >
+                <ExternalLink size={16} />
+              </IconButton>
+            </Tooltip>
+
+            <Tooltip title="Refresh GPS Now">
+              <IconButton size="small" onClick={fetchLiveGps} sx={{ color: '#5f6368', border: '1px solid #dadce0' }}>
+                <RefreshCw size={16} />
+              </IconButton>
+            </Tooltip>
 
             <IconButton
               onClick={onClose}
@@ -592,473 +726,392 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
           </Box>
         </Box>
 
-        {/* View Mode 1: Official Google Maps Embed */}
-        {viewMode === 1 ? (
-          <Box sx={{ flex: 1, width: '100%', height: '100%', position: 'relative' }}>
-            <iframe
-              title="Official Google Maps SVGI Campus Embed"
-              width="100%"
-              height="100%"
-              frameBorder="0"
-              style={{ border: 0 }}
-              src="https://maps.google.com/maps?q=11.44062,77.49892&t=k&z=16&ie=UTF8&iwloc=&output=embed"
-              allowFullScreen
-            />
-          </Box>
-        ) : (
-          /* View Mode 0: Google Maps Live Engine with Bus Markers & Routes */
-          <Box sx={{ flex: 1, display: 'flex', position: 'relative', overflow: 'hidden' }}>
-            
-            {/* Left Sidebar: Google Maps Transit Fleet Filter */}
-            <Paper
-              elevation={2}
-              sx={{
-                width: { xs: 280, sm: 340 },
-                backgroundColor: '#ffffff',
-                borderRight: '1px solid #dadce0',
-                display: 'flex',
-                flexDirection: 'column',
-                zIndex: 5,
-                boxShadow: '2px 0 8px rgba(60,64,67,0.1)'
-              }}
-            >
-              {/* Google Maps Style Search Bar */}
-              <Box sx={{ p: 2, borderBottom: '1px solid #f1f3f4' }}>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    backgroundColor: '#f1f3f4',
-                    borderRadius: 3,
-                    px: 1.5,
-                    py: 0.5,
-                    border: '1px solid #e8eaed'
-                  }}
-                >
-                  <Search size={18} color="#5f6368" />
-                  <TextField
-                    fullWidth
-                    variant="standard"
-                    placeholder="Search Bus Number or Route..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    InputProps={{ disableUnderline: true }}
-                    sx={{ ml: 1, input: { fontSize: '0.85rem', color: '#202124' } }}
-                  />
-                  {searchTerm && (
-                    <IconButton size="small" onClick={() => setSearchTerm('')}>
-                      <X size={14} color="#5f6368" />
-                    </IconButton>
-                  )}
-                </Box>
-
-                {/* Fleet Quick Status Chips */}
-                <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
-                  <Chip
-                    label={`All Buses (${buses.length})`}
-                    size="small"
-                    sx={{ fontWeight: 700, fontSize: '0.7rem', backgroundColor: '#e8f0fe', color: '#1a73e8' }}
-                  />
-                  <Chip
-                    label={`🟢 ${activeCount} Moving`}
-                    size="small"
-                    sx={{ fontWeight: 700, fontSize: '0.7rem', backgroundColor: '#e6f4ea', color: '#137333' }}
-                  />
-                  <Chip
-                    label={`🛑 ${buses.length - activeCount} Idle`}
-                    size="small"
-                    sx={{ fontWeight: 700, fontSize: '0.7rem', backgroundColor: '#fce8e6', color: '#c5221f' }}
-                  />
-                </Box>
-              </Box>
-
-              {/* Scrollable Bus List */}
-              <Box sx={{ flex: 1, overflowY: 'auto', p: 1.5 }}>
-                {loading ? (
-                  <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-                    <CircularProgress size={28} sx={{ color: '#1a73e8' }} />
-                  </Box>
-                ) : filteredBuses.length === 0 ? (
-                  <Typography variant="body2" sx={{ color: '#70757a', textAlign: 'center', py: 4 }}>
-                    No matching buses found.
-                  </Typography>
-                ) : (
-                  filteredBuses.map((bus) => {
-                    const isSelected = selectedBus?.busNumber === bus.busNumber;
-                    return (
-                      <Box
-                        key={bus.busNumber}
-                        onClick={() => handleFocusBus(bus)}
-                        sx={{
-                          p: 1.5,
-                          mb: 1,
-                          borderRadius: 2.5,
-                          backgroundColor: isSelected ? '#e8f0fe' : '#ffffff',
-                          border: isSelected ? '1.5px solid #1a73e8' : '1px solid #dadce0',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                          '&:hover': {
-                            backgroundColor: isSelected ? '#e8f0fe' : '#f8f9fa',
-                            boxShadow: '0 2px 6px rgba(60,64,67,0.15)'
-                          }
-                        }}
-                      >
-                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Box
-                              sx={{
-                                width: 30,
-                                height: 30,
-                                borderRadius: '50%',
-                                backgroundColor: isSelected ? '#1a73e8' : '#202124',
-                                color: '#fff',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontWeight: 800,
-                                fontSize: '0.75rem'
-                              }}
-                            >
-                              #{bus.busNumber}
-                            </Box>
-                            <Box>
-                              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#202124', lineHeight: 1.1 }}>
-                                {bus.registrationNumber}
-                              </Typography>
-                              <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 500 }}>
-                                {bus.routeName || 'College Route'}
-                              </Typography>
-                            </Box>
-                          </Box>
-
-                          <Chip
-                            label={bus.speed > 5 ? `${Math.round(bus.speed)} km/h` : 'Stopped'}
-                            size="small"
-                            sx={{
-                              backgroundColor: bus.speed > 5 ? '#e6f4ea' : '#fce8e6',
-                              color: bus.speed > 5 ? '#137333' : '#c5221f',
-                              fontWeight: 700,
-                              fontSize: '0.68rem',
-                              height: 20
-                            }}
-                          />
-                        </Box>
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1, pt: 0.8, borderTop: '1px solid #f1f3f4' }}>
-                          <Typography variant="caption" sx={{ color: '#5f6368', fontSize: '0.72rem' }}>
-                            👨‍✈️ {bus.driverName}
-                          </Typography>
-                          <Typography variant="caption" sx={{ color: '#1a73e8', fontWeight: 600, fontSize: '0.72rem' }}>
-                            View on Map &rarr;
-                          </Typography>
-                        </Box>
-                      </Box>
-                    );
-                  })
-                )}
-              </Box>
-            </Paper>
-
-            {/* Google Maps Canvas */}
-            <Box
-              ref={mapContainerRef}
-              sx={{
-                flex: 1,
-                height: '100%',
-                width: '100%',
-                position: 'relative',
-                '& .leaflet-popup-content-wrapper': {
-                  borderRadius: '12px',
-                  boxShadow: '0 4px 16px rgba(60,64,67,0.3)',
-                  p: 0.5
-                }
-              }}
-            />
-
-            {/* Google Maps Bottom Sheet Navigation Card (When a Bus is selected) */}
-            {selectedBus && (
-              <Paper
-                elevation={4}
+        {/* Live Engine Layout: Sidebar + Google Maps Canvas */}
+        <Box sx={{ flex: 1, display: 'flex', position: 'relative', overflow: 'hidden' }}>
+          
+          {/* Left Sidebar: Google Maps Transit Fleet Filter */}
+          <Paper
+            elevation={2}
+            sx={{
+              width: { xs: 280, sm: 340 },
+              backgroundColor: '#ffffff',
+              borderRight: '1px solid #dadce0',
+              display: 'flex',
+              flexDirection: 'column',
+              zIndex: 5,
+              boxShadow: '2px 0 8px rgba(60,64,67,0.1)'
+            }}
+          >
+            {/* Google Maps Style Search Bar */}
+            <Box sx={{ p: 2, borderBottom: '1px solid #f1f3f4' }}>
+              <Box
                 sx={{
-                  position: 'absolute',
-                  bottom: 24,
-                  left: { xs: 16, sm: 360 },
-                  right: { xs: 16, sm: 'auto' },
-                  width: { xs: 'auto', sm: 380 },
-                  backgroundColor: '#ffffff',
-                  borderRadius: 3.5,
-                  overflow: 'hidden',
-                  zIndex: 20,
-                  boxShadow: '0 8px 24px rgba(60,64,67,0.25)',
-                  border: '1px solid #dadce0'
+                  display: 'flex',
+                  alignItems: 'center',
+                  backgroundColor: '#f1f3f4',
+                  borderRadius: 3,
+                  px: 1.5,
+                  py: 0.5,
+                  border: '1px solid #e8eaed'
                 }}
               >
-                {/* Google Green Navigation Header */}
-                <Box
-                  sx={{
-                    px: 2,
-                    py: 1.2,
-                    backgroundColor: selectedBus.speed > 5 ? '#0F9D58' : '#3c4043',
-                    color: '#ffffff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Navigation size={18} />
-                    <Typography variant="caption" sx={{ fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                      {selectedBus.speed > 5 ? 'Turn-by-Turn Navigation Active' : 'Bus Currently Stationary'}
-                    </Typography>
-                  </Box>
-                  <IconButton size="small" onClick={() => setSelectedBus(null)} sx={{ color: '#fff' }}>
-                    <X size={16} />
+                <Search size={18} color="#5f6368" />
+                <TextField
+                  fullWidth
+                  variant="standard"
+                  placeholder="Search Bus Number or Route..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  InputProps={{ disableUnderline: true }}
+                  sx={{ ml: 1, input: { fontSize: '0.85rem', color: '#202124' } }}
+                />
+                {searchTerm && (
+                  <IconButton size="small" onClick={() => setSearchTerm('')}>
+                    <X size={14} color="#5f6368" />
                   </IconButton>
-                </Box>
+                )}
+              </Box>
 
-                {/* Card Body */}
-                <Box sx={{ p: 2 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5 }}>
-                    <Box>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="h6" sx={{ fontWeight: 800, color: '#202124' }}>
-                          Bus #{selectedBus.busNumber}
-                        </Typography>
+              {/* Fleet Quick Status Chips */}
+              <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
+                <Chip
+                  label={`All Buses (${buses.length})`}
+                  size="small"
+                  sx={{ fontWeight: 700, fontSize: '0.7rem', backgroundColor: '#e8f0fe', color: '#1a73e8' }}
+                />
+                <Chip
+                  label={`🟢 ${activeCount} Moving`}
+                  size="small"
+                  sx={{ fontWeight: 700, fontSize: '0.7rem', backgroundColor: '#e6f4ea', color: '#137333' }}
+                />
+                <Chip
+                  label={`🛑 ${buses.length - activeCount} Idle`}
+                  size="small"
+                  sx={{ fontWeight: 700, fontSize: '0.7rem', backgroundColor: '#fce8e6', color: '#c5221f' }}
+                />
+              </Box>
+            </Box>
+
+            {/* Scrollable Bus List */}
+            <Box sx={{ flex: 1, overflowY: 'auto', p: 1.5 }}>
+              {loading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+                  <CircularProgress size={28} sx={{ color: '#1a73e8' }} />
+                </Box>
+              ) : filteredBuses.length === 0 ? (
+                <Typography variant="body2" sx={{ color: '#70757a', textAlign: 'center', py: 4 }}>
+                  No matching buses found.
+                </Typography>
+              ) : (
+                filteredBuses.map((bus) => {
+                  const isSelected = selectedBus?.busNumber === bus.busNumber;
+                  const isMoving = bus.speed > 3;
+                  return (
+                    <Box
+                      key={bus.busNumber}
+                      onClick={() => handleFocusBus(bus)}
+                      sx={{
+                        p: 1.5,
+                        mb: 1,
+                        borderRadius: 2.5,
+                        backgroundColor: isSelected ? '#e8f0fe' : '#ffffff',
+                        border: isSelected ? '1.5px solid #1a73e8' : '1px solid #dadce0',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        '&:hover': {
+                          backgroundColor: isSelected ? '#e8f0fe' : '#f8f9fa',
+                          boxShadow: '0 2px 6px rgba(60,64,67,0.15)'
+                        }
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Box
+                            sx={{
+                              width: 32,
+                              height: 32,
+                              borderRadius: '50%',
+                              backgroundColor: isSelected ? '#1a73e8' : '#202124',
+                              color: '#fff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 800,
+                              fontSize: '0.75rem'
+                            }}
+                          >
+                            #{bus.busNumber}
+                          </Box>
+                          <Box>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#202124', lineHeight: 1.1 }}>
+                              {bus.registrationNumber}
+                            </Typography>
+                            <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 500 }}>
+                              {bus.routeName || 'College Route'}
+                            </Typography>
+                          </Box>
+                        </Box>
+
                         <Chip
-                          label={selectedBus.registrationNumber}
+                          label={isMoving ? `${Math.round(bus.speed)} km/h` : 'Stopped'}
                           size="small"
-                          sx={{ fontWeight: 700, fontSize: '0.72rem', backgroundColor: '#e8eaed', color: '#3c4043' }}
+                          sx={{
+                            backgroundColor: isMoving ? '#e6f4ea' : '#fce8e6',
+                            color: isMoving ? '#137333' : '#c5221f',
+                            fontWeight: 700,
+                            fontSize: '0.68rem',
+                            height: 20
+                          }}
                         />
                       </Box>
-                      <Typography variant="body2" sx={{ color: '#1a73e8', fontWeight: 600 }}>
-                        📍 Route: {selectedBus.routeName || 'Erode - Campus'}
-                      </Typography>
-                    </Box>
 
-                    {/* ETA Block */}
-                    <Box sx={{ textAlign: 'right' }}>
-                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#137333', lineHeight: 1 }}>
-                        {selectedBus.speed > 5 ? `${Math.max(5, Math.round(30 - selectedBus.speed * 0.4))} min` : 'At Stop'}
-                      </Typography>
-                      <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 500 }}>
-                        {selectedBus.speed > 5 ? 'Typical traffic' : 'Waiting'}
-                      </Typography>
-                    </Box>
-                  </Box>
-
-                  {/* Telemetry Pills */}
-                  <Grid container spacing={1} sx={{ mb: 2 }}>
-                    <Grid item xs={6}>
-                      <Box sx={{ p: 1.2, backgroundColor: '#f8f9fa', borderRadius: 2, border: '1px solid #e8eaed' }}>
-                        <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 600, display: 'block' }}>
-                          LIVE BUS SPEED
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1, pt: 0.8, borderTop: '1px solid #f1f3f4' }}>
+                        <Typography variant="caption" sx={{ color: '#5f6368', fontSize: '0.72rem' }}>
+                          👨‍✈️ {bus.driverName}
                         </Typography>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                          <Typography variant="h6" sx={{ fontWeight: 800, color: selectedBus.speed > 55 ? '#d93025' : (selectedBus.speed > 5 ? '#0F9D58' : '#5f6368') }}>
-                            {Math.round(selectedBus.speed ?? 0)} km/h
-                          </Typography>
-                          <Chip
-                            label={selectedBus.speed > 55 ? 'OVERSPEED' : (selectedBus.speed > 5 ? 'SAFE' : 'STOPPED')}
-                            size="small"
-                            sx={{
-                              height: 18,
-                              fontSize: '0.62rem',
-                              fontWeight: 800,
-                              backgroundColor: selectedBus.speed > 55 ? '#fce8e6' : (selectedBus.speed > 5 ? '#e6f4ea' : '#f1f3f4'),
-                              color: selectedBus.speed > 55 ? '#c5221f' : (selectedBus.speed > 5 ? '#137333' : '#5f6368')
-                            }}
-                          />
-                        </Box>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Box sx={{ p: 1, backgroundColor: '#f8f9fa', borderRadius: 2, border: '1px solid #e8eaed' }}>
-                        <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 600, display: 'block' }}>
-                          ASSIGNED DRIVER
-                        </Typography>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#202124', noWrap: true }}>
-                          {selectedBus.driverName}
+                        <Typography variant="caption" sx={{ color: '#1a73e8', fontWeight: 700, fontSize: '0.72rem' }}>
+                          View on Map &rarr;
                         </Typography>
                       </Box>
-                    </Grid>
-                  </Grid>
+                    </Box>
+                  );
+                })
+              )}
+            </Box>
+          </Paper>
 
-                  {/* Google Action Buttons */}
-                  <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      startIcon={<ExternalLink size={16} />}
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${CAMPUS_LAT},${CAMPUS_LNG}&origin=${selectedBus.latitude},${selectedBus.longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      sx={{
-                        backgroundColor: '#1a73e8',
-                        color: '#fff',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        borderRadius: 2,
-                        textTransform: 'none',
-                        '&:hover': { backgroundColor: '#1557b0' }
-                      }}
-                    >
-                      Google Maps App
-                    </Button>
+          {/* Google Maps Canvas */}
+          <Box
+            ref={mapContainerRef}
+            sx={{
+              flex: 1,
+              height: '100%',
+              width: '100%',
+              minHeight: '400px',
+              position: 'relative',
+              backgroundColor: '#e5e3df',
+              '& .leaflet-popup-content-wrapper': {
+                borderRadius: '12px',
+                boxShadow: '0 4px 16px rgba(60,64,67,0.3)',
+                p: 0.5
+              }
+            }}
+          />
 
-                    <Button
-                      fullWidth
-                      variant="outlined"
-                      startIcon={<Phone size={16} />}
-                      href={`tel:${selectedBus.driverMobile}`}
-                      sx={{
-                        borderColor: '#34A853',
-                        color: '#137333',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        borderRadius: 2,
-                        textTransform: 'none',
-                        '&:hover': { backgroundColor: '#e6f4ea', borderColor: '#34A853' }
-                      }}
-                    >
-                      Call Driver
-                    </Button>
-                  </Box>
-                </Box>
-              </Paper>
-            )}
-
-            {/* Google Maps Layer Selector (Bottom-Left) */}
-            <Box
+          {/* Google Maps Bottom Sheet Navigation Card (When a Bus is selected) */}
+          {selectedBus && (
+            <Paper
+              elevation={4}
               sx={{
                 position: 'absolute',
                 bottom: 24,
                 left: { xs: 16, sm: 360 },
-                display: selectedBus ? 'none' : 'flex',
-                alignItems: 'center',
-                gap: 1,
+                right: { xs: 16, sm: 'auto' },
+                width: { xs: 'auto', sm: 390 },
                 backgroundColor: '#ffffff',
-                borderRadius: 2.5,
-                p: 0.8,
-                zIndex: 10,
-                boxShadow: '0 4px 12px rgba(60,64,67,0.25)',
+                borderRadius: 3.5,
+                overflow: 'hidden',
+                zIndex: 20,
+                boxShadow: '0 8px 24px rgba(60,64,67,0.25)',
                 border: '1px solid #dadce0'
               }}
             >
-              <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 700, px: 0.5, fontSize: '0.7rem' }}>
-                GOOGLE LAYER:
-              </Typography>
-              <Button
-                size="small"
-                variant={mapType === 'roadmap' ? 'contained' : 'text'}
-                onClick={() => switchGoogleLayer('roadmap')}
+              {/* Google Green Navigation Header */}
+              <Box
                 sx={{
-                  py: 0.2,
-                  px: 1,
-                  borderRadius: 1.5,
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  backgroundColor: mapType === 'roadmap' ? '#1a73e8' : undefined,
-                  color: mapType === 'roadmap' ? '#fff' : '#3c4043'
+                  px: 2,
+                  py: 1.2,
+                  backgroundColor: selectedBus.speed > 5 ? '#0F9D58' : '#3c4043',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between'
                 }}
               >
-                Map
-              </Button>
-              <Button
-                size="small"
-                variant={mapType === 'satellite' ? 'contained' : 'text'}
-                onClick={() => switchGoogleLayer('satellite')}
-                sx={{
-                  py: 0.2,
-                  px: 1,
-                  borderRadius: 1.5,
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  backgroundColor: mapType === 'satellite' ? '#1a73e8' : undefined,
-                  color: mapType === 'satellite' ? '#fff' : '#3c4043'
-                }}
-              >
-                Satellite
-              </Button>
-              <Button
-                size="small"
-                variant={mapType === 'terrain' ? 'contained' : 'text'}
-                onClick={() => switchGoogleLayer('terrain')}
-                sx={{
-                  py: 0.2,
-                  px: 1,
-                  borderRadius: 1.5,
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  backgroundColor: mapType === 'terrain' ? '#1a73e8' : undefined,
-                  color: mapType === 'terrain' ? '#fff' : '#3c4043'
-                }}
-              >
-                Terrain
-              </Button>
-              <Button
-                size="small"
-                variant={mapType === 'osm' ? 'contained' : 'text'}
-                onClick={() => switchGoogleLayer('osm')}
-                sx={{
-                  py: 0.2,
-                  px: 1,
-                  borderRadius: 1.5,
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  backgroundColor: mapType === 'osm' ? '#1a73e8' : undefined,
-                  color: mapType === 'osm' ? '#fff' : '#3c4043'
-                }}
-              >
-                OSM
-              </Button>
-            </Box>
-
-            {/* Google Maps Controls (Bottom-Right) */}
-            <Box
-              sx={{
-                position: 'absolute',
-                bottom: 24,
-                right: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 1,
-                zIndex: 10
-              }}
-            >
-              <Tooltip title="Recenter to SVGI College Campus" placement="left">
-                <IconButton
-                  onClick={handleRecenterCampus}
-                  sx={{
-                    backgroundColor: '#ffffff',
-                    color: '#5f6368',
-                    boxShadow: '0 2px 6px rgba(60,64,67,0.3)',
-                    '&:hover': { backgroundColor: '#f8f9fa', color: '#1a73e8' }
-                  }}
-                >
-                  <Crosshair size={20} />
-                </IconButton>
-              </Tooltip>
-
-              <Box sx={{ display: 'flex', flexDirection: 'column', backgroundColor: '#ffffff', borderRadius: 2, boxShadow: '0 2px 6px rgba(60,64,67,0.3)', overflow: 'hidden' }}>
-                <IconButton
-                  size="small"
-                  onClick={() => mapInstanceRef.current && mapInstanceRef.current.zoomIn()}
-                  sx={{ color: '#5f6368', borderRadius: 0, '&:hover': { backgroundColor: '#f1f3f4' } }}
-                >
-                  +
-                </IconButton>
-                <Box sx={{ height: 1, backgroundColor: '#dadce0' }} />
-                <IconButton
-                  size="small"
-                  onClick={() => mapInstanceRef.current && mapInstanceRef.current.zoomOut()}
-                  sx={{ color: '#5f6368', borderRadius: 0, '&:hover': { backgroundColor: '#f1f3f4' } }}
-                >
-                  -
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Navigation size={18} />
+                  <Typography variant="caption" sx={{ fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                    {selectedBus.speed > 5 ? 'Turn-by-Turn Navigation Active' : 'Bus Currently Stationary'}
+                  </Typography>
+                </Box>
+                <IconButton size="small" onClick={() => setSelectedBus(null)} sx={{ color: '#fff' }}>
+                  <X size={16} />
                 </IconButton>
               </Box>
+
+              {/* Card Body */}
+              <Box sx={{ p: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5 }}>
+                  <Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#202124' }}>
+                        Bus #{selectedBus.busNumber}
+                      </Typography>
+                      <Chip
+                        label={selectedBus.registrationNumber}
+                        size="small"
+                        sx={{ fontWeight: 700, fontSize: '0.72rem', backgroundColor: '#e8eaed', color: '#3c4043' }}
+                      />
+                    </Box>
+                    <Typography variant="body2" sx={{ color: '#1a73e8', fontWeight: 600 }}>
+                      📍 Route: {selectedBus.routeName || 'Erode - Campus'}
+                    </Typography>
+                  </Box>
+
+                  {/* ETA Block */}
+                  <Box sx={{ textAlign: 'right' }}>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#137333', lineHeight: 1 }}>
+                      {selectedBus.speed > 5 ? `${Math.max(4, Math.round(25 - selectedBus.speed * 0.35))} min` : 'At Stop'}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 500 }}>
+                      {selectedBus.speed > 5 ? 'Typical traffic' : 'Waiting'}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                {/* Telemetry Pills */}
+                <Grid container spacing={1} sx={{ mb: 2 }}>
+                  <Grid item xs={6}>
+                    <Box sx={{ p: 1.2, backgroundColor: '#f8f9fa', borderRadius: 2, border: '1px solid #e8eaed' }}>
+                      <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 600, display: 'block' }}>
+                        LIVE BUS SPEED
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <Typography variant="h6" sx={{ fontWeight: 800, color: selectedBus.speed > 55 ? '#d93025' : (selectedBus.speed > 5 ? '#0F9D58' : '#5f6368') }}>
+                          {Math.round(selectedBus.speed ?? 0)} km/h
+                        </Typography>
+                        <Chip
+                          label={selectedBus.speed > 5 ? 'En Route' : 'Idle'}
+                          size="small"
+                          sx={{
+                            backgroundColor: selectedBus.speed > 5 ? '#e6f4ea' : '#f1f3f4',
+                            color: selectedBus.speed > 5 ? '#137333' : '#5f6368',
+                            fontSize: '0.65rem',
+                            height: 18,
+                            fontWeight: 700
+                          }}
+                        />
+                      </Box>
+                    </Box>
+                  </Grid>
+
+                  <Grid item xs={6}>
+                    <Box sx={{ p: 1.2, backgroundColor: '#f8f9fa', borderRadius: 2, border: '1px solid #e8eaed' }}>
+                      <Typography variant="caption" sx={{ color: '#5f6368', fontWeight: 600, display: 'block' }}>
+                        HEADING / STATUS
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <Compass size={18} color="#1a73e8" style={{ transform: `rotate(${selectedBus.heading || 0}deg)` }} />
+                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#202124' }}>
+                          {Math.round(selectedBus.heading || 0)}&deg; ({selectedBus.status || 'ACTIVE'})
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </Grid>
+                </Grid>
+
+                {/* Driver Info Strip */}
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, p: 1, backgroundColor: '#f8f9fa', borderRadius: 2 }}>
+                  <Box>
+                    <Typography variant="caption" sx={{ color: '#5f6368', display: 'block' }}>Assigned Driver</Typography>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#202124' }}>
+                      {selectedBus.driverName || 'Driver DR25'}
+                    </Typography>
+                  </Box>
+                  <Typography variant="caption" sx={{ color: '#5f6368' }}>
+                    Coords: {selectedBus.latitude?.toFixed(4)}, {selectedBus.longitude?.toFixed(4)}
+                  </Typography>
+                </Box>
+
+                {/* Navigation CTA Buttons */}
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Button
+                    fullWidth
+                    variant="contained"
+                    startIcon={<Navigation size={16} />}
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${CAMPUS_LAT},${CAMPUS_LNG}&origin=${selectedBus.latitude},${selectedBus.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    sx={{
+                      backgroundColor: '#1a73e8',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      borderRadius: 2,
+                      textTransform: 'none',
+                      fontSize: '0.8rem',
+                      '&:hover': { backgroundColor: '#1557b0' }
+                    }}
+                  >
+                    Google Maps Directions
+                  </Button>
+
+                  <Button
+                    variant="outlined"
+                    startIcon={<Phone size={14} />}
+                    href={`tel:${selectedBus.driverMobile}`}
+                    sx={{
+                      borderColor: '#34A853',
+                      color: '#34A853',
+                      fontWeight: 700,
+                      borderRadius: 2,
+                      textTransform: 'none',
+                      fontSize: '0.8rem',
+                      whiteSpace: 'nowrap',
+                      '&:hover': { backgroundColor: '#e6f4ea', borderColor: '#34A853' }
+                    }}
+                  >
+                    Call Driver
+                  </Button>
+                </Box>
+              </Box>
+            </Paper>
+          )}
+
+          {/* Google Maps Controls (Bottom-Right) */}
+          <Box
+            sx={{
+              position: 'absolute',
+              bottom: 24,
+              right: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1,
+              zIndex: 10
+            }}
+          >
+            <Tooltip title="Recenter to SVGI College Campus" placement="left">
+              <IconButton
+                onClick={handleRecenterCampus}
+                sx={{
+                  backgroundColor: '#ffffff',
+                  color: '#5f6368',
+                  boxShadow: '0 2px 6px rgba(60,64,67,0.3)',
+                  '&:hover': { backgroundColor: '#f8f9fa', color: '#1a73e8' }
+                }}
+              >
+                <Crosshair size={20} />
+              </IconButton>
+            </Tooltip>
+
+            <Box sx={{ display: 'flex', flexDirection: 'column', backgroundColor: '#ffffff', borderRadius: 2, boxShadow: '0 2px 6px rgba(60,64,67,0.3)', overflow: 'hidden' }}>
+              <IconButton
+                size="small"
+                onClick={() => mapInstanceRef.current && mapInstanceRef.current.zoomIn()}
+                sx={{ color: '#5f6368', borderRadius: 0, '&:hover': { backgroundColor: '#f1f3f4' } }}
+              >
+                +
+              </IconButton>
+              <Box sx={{ height: 1, backgroundColor: '#dadce0' }} />
+              <IconButton
+                size="small"
+                onClick={() => mapInstanceRef.current && mapInstanceRef.current.zoomOut()}
+                sx={{ color: '#5f6368', borderRadius: 0, '&:hover': { backgroundColor: '#f1f3f4' } }}
+              >
+                -
+              </IconButton>
             </Box>
           </Box>
-        )}
+        </Box>
       </DialogContent>
     </Dialog>
   );

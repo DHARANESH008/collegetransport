@@ -344,51 +344,56 @@ export const BusSearchCard = ({ onOpenLiveMap }) => {
                   </Grid>
 
                   {/* Live GPS Telemetry Strip */}
-                  {busData.latitude && busData.longitude && (
-                    <Box
-                      sx={{
-                        mt: 2.5,
-                        pt: 2,
-                        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 1.5,
-                        p: 1.5,
-                        borderRadius: 2.5,
-                        backgroundColor: 'rgba(16, 185, 129, 0.08)',
-                        border: '1px solid rgba(16, 185, 129, 0.25)'
-                      }}
-                    >
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                        <Box sx={{ p: 1, borderRadius: 2, backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#34d399' }}>
-                          <Navigation size={20} className={busData.gpsStatus === 'MOVING' ? 'animate-pulse' : ''} />
-                        </Box>
-                        <Box>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#f8fafc' }}>
-                              Live GPS Active: {busData.currentSpeed ?? 0} km/h ({busData.gpsStatus || 'LIVE'})
-                            </Typography>
-                            <Chip
-                              label={busData.gpsStatus || 'ONLINE'}
-                              color={busData.gpsStatus === 'MOVING' ? 'success' : 'default'}
-                              size="small"
-                              sx={{ height: 20, fontSize: '0.65rem', fontWeight: 800 }}
-                            />
-                          </Box>
-                          <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-                            Coordinates: {busData.latitude.toFixed(4)}, {busData.longitude.toFixed(4)} • Telemetry connected
-                          </Typography>
-                        </Box>
+                  <Box
+                    sx={{
+                      width: '100%',
+                      mt: 2.5,
+                      pt: 2,
+                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 1.5,
+                      p: 1.8,
+                      borderRadius: 2.5,
+                      backgroundColor: (busData.latitude && busData.longitude) ? 'rgba(16, 185, 129, 0.08)' : 'rgba(59, 130, 246, 0.08)',
+                      border: `1px solid ${(busData.latitude && busData.longitude) ? 'rgba(16, 185, 129, 0.25)' : 'rgba(59, 130, 246, 0.25)'}`
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <Box sx={{ p: 1, borderRadius: 2, backgroundColor: (busData.latitude && busData.longitude) ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)', color: (busData.latitude && busData.longitude) ? '#34d399' : '#60a5fa' }}>
+                        <Navigation size={20} className={busData.gpsStatus === 'MOVING' ? 'animate-pulse' : ''} />
                       </Box>
+                      <Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#f8fafc' }}>
+                            {busData.latitude && busData.longitude
+                              ? `Live GPS Active: ${Math.round(busData.currentSpeed ?? 0)} km/h (${busData.gpsStatus || 'LIVE'})`
+                              : 'Live GPS Fleet Tracking Ready'}
+                          </Typography>
+                          <Chip
+                            label={busData.gpsStatus || (busData.latitude ? 'ONLINE' : 'TRACKING')}
+                            color={(busData.gpsStatus === 'MOVING' || busData.latitude) ? 'success' : 'info'}
+                            size="small"
+                            sx={{ height: 20, fontSize: '0.65rem', fontWeight: 800 }}
+                          />
+                        </Box>
+                        <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+                          {busData.latitude && busData.longitude
+                            ? `GPS Coordinates: ${busData.latitude.toFixed(4)}, ${busData.longitude.toFixed(4)} • Telemetry connected`
+                            : 'Click Live Fleet Map to view real-time Google Maps telemetry and bus corridor position.'}
+                        </Typography>
+                      </Box>
+                    </Box>
 
-                      <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      {busData.latitude && busData.longitude && (
                         <Button
                           size="small"
                           variant="outlined"
                           color="success"
-                          href={`https://www.google.com/maps/dir/?api=1&destination=11.44062,77.49892&origin=${busData.latitude},${busData.longitude}`}
+                          href={`https://www.google.com/maps/dir/?api=1&destination=11.4406,77.4989&origin=${busData.latitude},${busData.longitude}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           startIcon={<MapPin size={14} />}
@@ -396,21 +401,21 @@ export const BusSearchCard = ({ onOpenLiveMap }) => {
                         >
                           Google Maps Directions
                         </Button>
-                        {onOpenLiveMap && (
-                          <Button
-                            size="small"
-                            variant="contained"
-                            color="success"
-                            onClick={onOpenLiveMap}
-                            startIcon={<Navigation size={14} />}
-                            sx={{ borderRadius: 2, fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#10b981' }}
-                          >
-                            Live Fleet Map
-                          </Button>
-                        )}
-                      </Box>
+                      )}
+                      {onOpenLiveMap && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color="success"
+                          onClick={onOpenLiveMap}
+                          startIcon={<Navigation size={14} />}
+                          sx={{ borderRadius: 2, fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#10b981' }}
+                        >
+                          Live Fleet Map
+                        </Button>
+                      )}
                     </Box>
-                  )}
+                  </Box>
                 </Grid>
               </Box>
             </motion.div>

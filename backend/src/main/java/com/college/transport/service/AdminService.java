@@ -52,6 +52,9 @@ public class AdminService {
     private GpsLocationRepository gpsLocationRepository;
 
     @Autowired
+    private GpsService gpsService;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     // -------------------------------------------------------------
@@ -260,12 +263,13 @@ public class AdminService {
         }
 
         // Live GPS Telemetry
-        gpsLocationRepository.findByBusNumber(bus.getBusNumber()).ifPresent(loc -> {
+        GpsLocation loc = gpsService.getOrCreateBusLocation(bus.getBusNumber());
+        if (loc != null) {
             res.setLatitude(loc.getLatitude());
             res.setLongitude(loc.getLongitude());
             res.setCurrentSpeed(loc.getSpeed());
             res.setGpsStatus(loc.getStatus());
-        });
+        }
 
         return res;
     }

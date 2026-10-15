@@ -64,7 +64,7 @@ public class GpsService {
 
     public List<GpsDTO.LiveBusLocation> getAllLiveLocations() {
         List<GpsLocation> locations = gpsLocationRepository.findAll();
-        boolean needsReset = locations.isEmpty() || locations.stream().anyMatch(l -> l.getLatitude() < 11.35 || l.getLatitude() > 11.65);
+        boolean needsReset = locations.size() < 12 || locations.stream().anyMatch(l -> l.getLatitude() < 11.35 || l.getLatitude() > 11.65);
         if (needsReset) {
             initSimulationData();
             locations = gpsLocationRepository.findAll();
@@ -78,12 +78,48 @@ public class GpsService {
     }
 
     public Optional<GpsDTO.LiveBusLocation> getLiveLocationForBus(Integer busNumber) {
-        return gpsLocationRepository.findByBusNumber(busNumber).map(this::mapToLiveDTO);
+        if (busNumber == null) return Optional.empty();
+        GpsLocation loc = getOrCreateBusLocation(busNumber);
+        return Optional.ofNullable(loc).map(this::mapToLiveDTO);
+    }
+
+    public GpsLocation getOrCreateBusLocation(Integer busNumber) {
+        if (busNumber == null) return null;
+        return gpsLocationRepository.findByBusNumber(busNumber).orElseGet(() -> {
+            GpsLocation loc = new GpsLocation();
+            loc.setBusNumber(busNumber);
+            loc.setDeviceId("GPS-HW-" + busNumber);
+
+            // 8 authentic highway corridors converging on SVGI Campus (11.4406, 77.4989)
+            double[][] corridors = {
+                {11.4120, 77.5350, 42.0, 315.0}, // SH-15 Erode route
+                {11.4550, 77.4350, 38.0, 100.0}, // Gobi Town route
+                {11.4440, 77.5850, 45.0, 270.0}, // Bhavani route
+                {11.3720, 77.5250, 40.0, 340.0}, // Perundurai route
+                {11.5100, 77.5450, 44.0, 210.0}, // Anthiyur route
+                {11.4650, 77.3750, 48.0, 105.0}, // Sathyamangalam route
+                {11.3850, 77.4550, 39.0, 40.0},  // Kunnathur / Tiruppur route
+                {11.4720, 77.5120, 41.0, 195.0}  // Nambiyur route
+            };
+            int idx = Math.abs(busNumber) % corridors.length;
+            double[] c = corridors[idx];
+            // slight route offset so buses on the same route do not completely overlap
+            double offsetLat = ((busNumber % 5) - 2) * 0.0025;
+            double offsetLng = (((busNumber * 2) % 5) - 2) * 0.0025;
+
+            loc.setLatitude(Math.round((c[0] + offsetLat) * 10000.0) / 10000.0);
+            loc.setLongitude(Math.round((c[1] + offsetLng) * 10000.0) / 10000.0);
+            loc.setSpeed(c[2] + (busNumber % 6));
+            loc.setHeading(c[3]);
+            loc.setStatus("MOVING");
+            loc.setUpdatedAt(LocalDateTime.now());
+            return gpsLocationRepository.save(loc);
+        });
     }
 
     public List<GpsDTO.LiveBusLocation> triggerSimulationStep() {
         List<GpsLocation> locations = gpsLocationRepository.findAll();
-        boolean needsReset = locations.isEmpty() || locations.stream().anyMatch(l -> l.getLatitude() < 11.35 || l.getLatitude() > 11.65);
+        boolean needsReset = locations.size() < 12 || locations.stream().anyMatch(l -> l.getLatitude() < 11.35 || l.getLatitude() > 11.65);
         if (needsReset) {
             initSimulationData();
             locations = gpsLocationRepository.findAll();
@@ -117,13 +153,19 @@ public class GpsService {
 
     private void initSimulationData() {
         // Seed real-world positions on actual Tamil Nadu bus corridors towards Othakkuthirai (11.4406, 77.4989)
-        Map<Integer, double[]> busRouteMap = Map.of(
-            25, new double[]{11.4120, 77.5350, 42.5, 315.0}, // Bus 25: Erode Route (SH-15 towards Othakkuthirai)
-            42, new double[]{11.4485, 77.4680, 38.0, 100.0}, // Bus 42: Gobichettipalayam Route
-            12, new double[]{11.4440, 77.5850, 45.0, 270.0}, // Bus 12: Bhavani Route
-            8,  new double[]{11.3720, 77.5250, 40.0, 340.0}, // Bus 8: Perundurai Route
-            1,  new double[]{11.5100, 77.5450, 44.0, 210.0}, // Bus 1: Anthiyur Route
-            150, new double[]{11.4650, 77.3750, 48.0, 105.0} // Bus 150: Sathyamangalam Route
+        Map<Integer, double[]> busRouteMap = Map.ofEntries(
+            Map.entry(25, new double[]{11.4120, 77.5350, 42.5, 315.0}), // Bus 25: Erode Route (SH-15)
+            Map.entry(42, new double[]{11.4485, 77.4680, 38.0, 100.0}), // Bus 42: Gobichettipalayam Route
+            Map.entry(12, new double[]{11.4440, 77.5850, 45.0, 270.0}), // Bus 12: Bhavani Route
+            Map.entry(8,  new double[]{11.3720, 77.5250, 40.0, 340.0}), // Bus 8: Perundurai Route
+            Map.entry(1,  new double[]{11.5100, 77.5450, 44.0, 210.0}), // Bus 1: Anthiyur Route
+            Map.entry(150, new double[]{11.4650, 77.3750, 48.0, 105.0}), // Bus 150: Sathyamangalam Route
+            Map.entry(18, new double[]{11.4280, 77.5180, 41.0, 330.0}), // Bus 18: Modachur / Gobi
+            Map.entry(7,  new double[]{11.4510, 77.5620, 39.5, 260.0}), // Bus 7: Kalingarayanpalayam
+            Map.entry(55, new double[]{11.3910, 77.4720, 43.0, 45.0}),  // Bus 55: Kunnathur
+            Map.entry(88, new double[]{11.4820, 77.4810, 37.0, 175.0}), // Bus 88: Kolappalur
+            Map.entry(105, new double[]{11.4010, 77.5510, 46.0, 310.0}), // Bus 105: Chithode
+            Map.entry(0,  new double[]{11.4390, 77.4995, 0.0, 0.0})     // Bus 0: Campus Depot / Standby
         );
 
         for (Map.Entry<Integer, double[]> entry : busRouteMap.entrySet()) {
@@ -141,7 +183,7 @@ public class GpsService {
             loc.setLongitude(data[1]);
             loc.setSpeed(data[2]);
             loc.setHeading(data[3]);
-            loc.setStatus("MOVING");
+            loc.setStatus(data[2] > 0 ? "MOVING" : "STOPPED");
             loc.setUpdatedAt(LocalDateTime.now());
             gpsLocationRepository.save(loc);
         }

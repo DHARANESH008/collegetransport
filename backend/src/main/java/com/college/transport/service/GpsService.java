@@ -29,9 +29,9 @@ public class GpsService {
     // Simulation offset storage for demo bus movement
     private final Map<Integer, Double> busStepMap = new ConcurrentHashMap<>();
 
-    // Base coordinates around College Campus (Erode / Western TN region defaults)
-    private static final double CAMPUS_LAT = 11.2850;
-    private static final double CAMPUS_LNG = 77.5850;
+    // Real Coordinates of Shree Venkateshwara Hi-Tech Engineering College, Othakkuthirai, Gobichettipalayam, Tamil Nadu
+    public static final double CAMPUS_LAT = 11.4406;
+    public static final double CAMPUS_LNG = 77.4989;
 
     public GpsDTO.LiveBusLocation updateLocation(GpsDTO.LocationUpdate update) {
         if (update.getBusNumber() == null && update.getDeviceId() == null) {
@@ -64,8 +64,8 @@ public class GpsService {
 
     public List<GpsDTO.LiveBusLocation> getAllLiveLocations() {
         List<GpsLocation> locations = gpsLocationRepository.findAll();
-        if (locations.isEmpty()) {
-            // Seed initial simulator locations if none exist
+        boolean needsReset = locations.isEmpty() || locations.stream().anyMatch(l -> l.getLatitude() < 11.35 || l.getLatitude() > 11.65);
+        if (needsReset) {
             initSimulationData();
             locations = gpsLocationRepository.findAll();
         }
@@ -83,32 +83,32 @@ public class GpsService {
 
     public List<GpsDTO.LiveBusLocation> triggerSimulationStep() {
         List<GpsLocation> locations = gpsLocationRepository.findAll();
-        if (locations.isEmpty()) {
+        boolean needsReset = locations.isEmpty() || locations.stream().anyMatch(l -> l.getLatitude() < 11.35 || l.getLatitude() > 11.65);
+        if (needsReset) {
             initSimulationData();
             locations = gpsLocationRepository.findAll();
         }
 
         for (GpsLocation loc : locations) {
-            double currentStep = busStepMap.getOrDefault(loc.getBusNumber(), (double) loc.getBusNumber() * 5.0);
-            currentStep += 0.0015; // Move slightly along route
-            busStepMap.put(loc.getBusNumber(), currentStep);
+            // Calculate movement vector along actual highway towards SVGI Campus (11.4406, 77.4989)
+            double dLat = CAMPUS_LAT - loc.getLatitude();
+            double dLng = CAMPUS_LNG - loc.getLongitude();
+            double dist = Math.sqrt(dLat * dLat + dLng * dLng);
 
-            // Calculate small orbital movement towards campus
-            double angle = currentStep % (2 * Math.PI);
-            double radius = 0.05 + (loc.getBusNumber() % 4) * 0.02; // radius ~ 5-10km
-
-            double newLat = CAMPUS_LAT + Math.sin(angle) * radius;
-            double newLng = CAMPUS_LNG + Math.cos(angle) * radius;
-            double speed = 40.0 + (Math.sin(angle * 2) * 15.0); // 25-55 km/h
-            double heading = (Math.toDegrees(angle) + 90) % 360;
-
-            loc.setLatitude(newLat);
-            loc.setLongitude(newLng);
-            loc.setSpeed(Math.round(speed * 10.0) / 10.0);
-            loc.setHeading(Math.round(heading * 10.0) / 10.0);
-            loc.setStatus(speed < 5 ? "STOPPED" : "MOVING");
+            if (dist < 0.003) {
+                // Bus reached campus gate!
+                loc.setStatus("ARRIVED_GATE");
+                loc.setSpeed(0.0);
+            } else {
+                double step = 0.0012; // ~120 meters per step along highway
+                loc.setLatitude(loc.getLatitude() + (dLat / dist) * step);
+                loc.setLongitude(loc.getLongitude() + (dLng / dist) * step);
+                double heading = (Math.toDegrees(Math.atan2(dLng, dLat)) + 360) % 360;
+                loc.setHeading(Math.round(heading * 10.0) / 10.0);
+                loc.setSpeed(35.0 + (loc.getBusNumber() % 4) * 4.5);
+                loc.setStatus("MOVING");
+            }
             loc.setUpdatedAt(LocalDateTime.now());
-
             gpsLocationRepository.save(loc);
         }
 
@@ -116,22 +116,34 @@ public class GpsService {
     }
 
     private void initSimulationData() {
-        // Create demo positions for Bus 25, 42, 12, 08, 01, 150
-        int[] demoBuses = {25, 42, 12, 8, 1, 150};
-        for (int busNo : demoBuses) {
-            if (gpsLocationRepository.findByBusNumber(busNo).isEmpty()) {
-                double offset = busNo * 0.015;
-                GpsLocation loc = new GpsLocation(
-                    busNo,
-                    "GPS-HW-" + busNo,
-                    CAMPUS_LAT + (offset % 0.04) - 0.02,
-                    CAMPUS_LNG + ((offset * 1.5) % 0.04) - 0.02,
-                    42.5,
-                    120.0,
-                    "MOVING"
-                );
-                gpsLocationRepository.save(loc);
-            }
+        // Seed real-world positions on actual Tamil Nadu bus corridors towards Othakkuthirai (11.4406, 77.4989)
+        Map<Integer, double[]> busRouteMap = Map.of(
+            25, new double[]{11.4120, 77.5350, 42.5, 315.0}, // Bus 25: Erode Route (SH-15 towards Othakkuthirai)
+            42, new double[]{11.4485, 77.4680, 38.0, 100.0}, // Bus 42: Gobichettipalayam Route
+            12, new double[]{11.4440, 77.5850, 45.0, 270.0}, // Bus 12: Bhavani Route
+            8,  new double[]{11.3720, 77.5250, 40.0, 340.0}, // Bus 8: Perundurai Route
+            1,  new double[]{11.5100, 77.5450, 44.0, 210.0}, // Bus 1: Anthiyur Route
+            150, new double[]{11.4650, 77.3750, 48.0, 105.0} // Bus 150: Sathyamangalam Route
+        );
+
+        for (Map.Entry<Integer, double[]> entry : busRouteMap.entrySet()) {
+            int busNo = entry.getKey();
+            double[] data = entry.getValue();
+
+            GpsLocation loc = gpsLocationRepository.findByBusNumber(busNo).orElseGet(() -> {
+                GpsLocation newLoc = new GpsLocation();
+                newLoc.setBusNumber(busNo);
+                newLoc.setDeviceId("GPS-HW-" + busNo);
+                return newLoc;
+            });
+
+            loc.setLatitude(data[0]);
+            loc.setLongitude(data[1]);
+            loc.setSpeed(data[2]);
+            loc.setHeading(data[3]);
+            loc.setStatus("MOVING");
+            loc.setUpdatedAt(LocalDateTime.now());
+            gpsLocationRepository.save(loc);
         }
     }
 

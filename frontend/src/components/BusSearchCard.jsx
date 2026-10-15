@@ -388,13 +388,13 @@ export const BusSearchCard = ({ onOpenLiveMap }) => {
                           size="small"
                           variant="outlined"
                           color="success"
-                          href={`https://www.google.com/maps?q=${busData.latitude},${busData.longitude}`}
+                          href={`https://www.google.com/maps/dir/?api=1&destination=11.44062,77.49892&origin=${busData.latitude},${busData.longitude}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           startIcon={<MapPin size={14} />}
                           sx={{ borderRadius: 2, fontSize: '0.75rem', fontWeight: 700 }}
                         >
-                          Google Maps
+                          Google Maps Directions
                         </Button>
                         {onOpenLiveMap && (
                           <Button

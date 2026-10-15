@@ -48,29 +48,35 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-// Campus Coordinates (Shree Venkateshwara Hi-Tech Engineering College, Gobi-Erode Main Road)
-const CAMPUS_LAT = 11.2850;
-const CAMPUS_LNG = 77.5850;
+// Real Coordinates: Shree Venkateshwara Hi-Tech Engineering College, Othakkuthirai, Gobichettipalayam, Erode, Tamil Nadu
+const CAMPUS_LAT = 11.4406;
+const CAMPUS_LNG = 77.4989;
 
 // Google Maps Tile Layer Configs
 const GOOGLE_TILE_LAYERS = {
   roadmap: {
-    url: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
-    subdomains: ['0', '1', '2', '3'],
+    url: 'https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
     maxZoom: 20,
     name: 'Default Roadmap'
   },
   satellite: {
-    url: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
-    subdomains: ['0', '1', '2', '3'],
+    url: 'https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
     maxZoom: 20,
     name: 'Google Satellite Hybrid'
   },
   terrain: {
-    url: 'https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
-    subdomains: ['0', '1', '2', '3'],
+    url: 'https://{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}',
+    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
     maxZoom: 20,
     name: 'Google Terrain'
+  },
+  osm: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    subdomains: ['a', 'b', 'c'],
+    maxZoom: 19,
+    name: 'OpenStreetMap'
   }
 };
 
@@ -271,10 +277,10 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
 
     const timer = setTimeout(() => {
       if (mapContainerRef.current && !mapInstanceRef.current) {
-        // Initialize Map centered around College Campus (Erode region)
+        // Initialize Map centered around College Campus in Othakkuthirai (11.4406, 77.4989)
         const map = L.map(mapContainerRef.current, {
           center: [CAMPUS_LAT, CAMPUS_LNG],
-          zoom: 12,
+          zoom: 13,
           zoomControl: false
         });
 
@@ -286,7 +292,7 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
           attribution: '&copy; Google Maps'
         }).addTo(map);
 
-        // Add Campus Destination Pin
+        // Add Campus Destination Pin at Othakkuthirai Gate
         campusMarkerRef.current = L.marker([CAMPUS_LAT, CAMPUS_LNG], {
           icon: createCampusIcon(),
           zIndexOffset: 1000
@@ -294,18 +300,30 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
           .addTo(map)
           .bindPopup(`
             <div style="font-family: Roboto, sans-serif; padding: 4px; color: #202124;">
-              <strong style="color: #EA4335; font-size: 14px;">🎓 Shree Venkateshwara Engineering College</strong>
+              <strong style="color: #EA4335; font-size: 14px;">🎓 Shree Venkateshwara Hi-Tech Engineering College</strong>
               <div style="font-size: 12px; color: #5f6368; margin-top: 4px;">Main Transport Entrance & Security Gate</div>
-              <div style="font-size: 11px; color: #1a73e8; margin-top: 2px;">Othakkuthirai, Gobi-Erode Main Road</div>
+              <div style="font-size: 11px; color: #1a73e8; margin-top: 2px;">Othakkuthirai, Gobi-Erode Main Road, Tamil Nadu</div>
             </div>
           `);
 
         mapInstanceRef.current = map;
+
+        // Force Leaflet to recalculate modal container dimensions
+        setTimeout(() => map.invalidateSize(), 200);
+        setTimeout(() => map.invalidateSize(), 500);
+      } else if (mapInstanceRef.current) {
+        setTimeout(() => mapInstanceRef.current.invalidateSize(), 200);
       }
     }, 150);
 
+    const handleResize = () => {
+      if (mapInstanceRef.current) mapInstanceRef.current.invalidateSize();
+    };
+    window.addEventListener('resize', handleResize);
+
     return () => {
       clearTimeout(timer);
+      window.removeEventListener('resize', handleResize);
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
@@ -583,7 +601,7 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
               height="100%"
               frameBorder="0"
               style={{ border: 0 }}
-              src="https://maps.google.com/maps?q=Shree+Venkateshwara+Hi-Tech+Engineering+College,+Othakkuthirai,+Tamil+Nadu&t=k&z=15&ie=UTF8&iwloc=&output=embed"
+              src="https://maps.google.com/maps?q=11.44062,77.49892&t=k&z=16&ie=UTF8&iwloc=&output=embed"
               allowFullScreen
             />
           </Box>
@@ -976,6 +994,22 @@ export const LiveGpsTrackerModal = ({ open, onClose }) => {
                 }}
               >
                 Terrain
+              </Button>
+              <Button
+                size="small"
+                variant={mapType === 'osm' ? 'contained' : 'text'}
+                onClick={() => switchGoogleLayer('osm')}
+                sx={{
+                  py: 0.2,
+                  px: 1,
+                  borderRadius: 1.5,
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  backgroundColor: mapType === 'osm' ? '#1a73e8' : undefined,
+                  color: mapType === 'osm' ? '#fff' : '#3c4043'
+                }}
+              >
+                OSM
               </Button>
             </Box>
 

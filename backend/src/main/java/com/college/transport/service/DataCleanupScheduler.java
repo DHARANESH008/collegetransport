@@ -30,21 +30,22 @@ public class DataCleanupScheduler {
     @Autowired
     private SystemCleanupLogRepository systemCleanupLogRepository;
 
-    @Value("${app.cleanup.retention-days:90}")
-    private int retentionDays; // 90 days (3 months) retention
+    @Value("${app.cleanup.cycle-months:6}")
+    private int cycleMonths; // 6-month periodic cycle
 
     @Value("${app.cleanup.enabled:true}")
     private boolean cleanupEnabled;
 
     /**
-     * Automatic Scheduled Cleanup:
-     * Runs every night at midnight to delete transient logs older than 90 days (3 months).
+     * Periodic 6-Month Scheduled Cleanup:
+     * Executes strictly once every 6 months (1st of January and 1st of July at 00:00:00 midnight).
+     * Purges transient logs (bus gate entries and trip histories) accumulated over the completed 6-month cycle.
      */
-    @Scheduled(cron = "${app.cleanup.cron:0 0 0 * * ?}")
+    @Scheduled(cron = "${app.cleanup.cron:0 0 0 1 1,7 ?}")
     @Transactional
     public void performScheduledDataCleanup() {
         if (!cleanupEnabled) {
-            logger.info("Database 90-Day auto-cleanup is disabled in configuration.");
+            logger.info("Periodic 6-Month auto-cleanup is disabled in configuration.");
             return;
         }
 
@@ -52,14 +53,14 @@ public class DataCleanupScheduler {
     }
 
     /**
-     * Executes the cleanup of bus entries and trip histories older than retention cutoff (90 days).
+     * Executes the periodic 6-month cleanup of transient records (bus gate entries and trip histories).
      */
     @Transactional
     public SystemCleanupLog executeCleanup() {
-        LocalDateTime cutoffDateTime = LocalDateTime.now().minusDays(retentionDays);
+        LocalDateTime cutoffDateTime = LocalDateTime.now();
         LocalDate cutoffDate = cutoffDateTime.toLocalDate();
 
-        logger.info("Executing 90-Day Data Retention Policy cleanup. Purging records created before: {}", cutoffDateTime);
+        logger.info("Executing Periodic 6-Month Cleanup. Purging transient cycle records created before: {}", cutoffDateTime);
 
         int entriesDeleted = 0;
         int tripsDeleted = 0;
@@ -70,13 +71,13 @@ public class DataCleanupScheduler {
             entriesDeleted = busEntryRepository.deleteOlderThanCutoff(cutoffDateTime);
             tripsDeleted = tripHistoryRepository.deleteOlderThanCutoff(cutoffDateTime);
 
-            message = String.format("Successfully cleaned up records older than %d days (%s). Purged %d bus gate entries and %d trip history logs.",
-                    retentionDays, cutoffDateTime, entriesDeleted, tripsDeleted);
+            message = String.format("Successfully executed Periodic 6-Month Purge. Purged %d transient bus gate entries and %d trip histories.",
+                    entriesDeleted, tripsDeleted);
             logger.info(message);
         } catch (Exception e) {
             status = "FAILED";
             message = "Cleanup failed: " + e.getMessage();
-            logger.error("Error executing database 90-day cleanup: {}", e.getMessage(), e);
+            logger.error("Error executing periodic 6-month database cleanup: {}", e.getMessage(), e);
         }
 
         SystemCleanupLog log = new SystemCleanupLog(cutoffDate, entriesDeleted, tripsDeleted, status, message);

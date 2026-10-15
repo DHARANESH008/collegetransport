@@ -20,11 +20,12 @@ import {
   CircularProgress,
   InputAdornment
 } from '@mui/material';
-import { DoorOpen, Plus, Edit, Trash2, Search } from 'lucide-react';
+import { DoorOpen, Plus, Edit, Trash2, Search, UploadCloud } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { useLanguage } from '../../context/LanguageContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { NotificationToast } from '../../components/NotificationToast';
+import { BulkUploadModal } from '../../components/BulkUploadModal';
 
 export const GateMasterPage = () => {
   const { t } = useLanguage();
@@ -42,6 +43,23 @@ export const GateMasterPage = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [gateToDelete, setGateToDelete] = useState(null);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
+  const gateBulkColumns = [
+    { key: 'gateName', label: 'Gate Name', required: true, aliases: ['gate', 'gatename', 'name'] },
+    { key: 'description', label: 'Description', required: false, aliases: ['desc', 'description', 'notes', 'location'] }
+  ];
+
+  const gateSampleRows = [
+    {
+      gateName: 'North Gate 3',
+      description: 'Hostel students and staff pedestrian entrance checkpoint'
+    },
+    {
+      gateName: 'East Gate 4',
+      description: 'Logistics, delivery and emergency vehicle access gate'
+    }
+  ];
 
   const fetchData = async () => {
     try {
@@ -140,14 +158,24 @@ export const GateMasterPage = () => {
           </Box>
         </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<Plus size={18} />}
-          onClick={() => handleOpenDialog()}
-          sx={{ borderRadius: 3, fontWeight: 700, background: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)' }}
-        >
-          {t('masters.addGate')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            startIcon={<UploadCloud size={18} />}
+            onClick={() => setBulkModalOpen(true)}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.bulkUpload') || 'Bulk Upload (Excel / CSV)'}
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<Plus size={18} />}
+            onClick={() => handleOpenDialog()}
+            sx={{ borderRadius: 3, fontWeight: 700, background: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)' }}
+          >
+            {t('masters.addGate')}
+          </Button>
+        </Box>
       </Box>
 
       {/* Search Bar */}
@@ -289,6 +317,20 @@ export const GateMasterPage = () => {
         message={toast.message}
         severity={toast.severity}
         onClose={() => setToast({ ...toast, open: false })}
+      />
+
+      <BulkUploadModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        title="Bulk Upload Campus Gates"
+        entityName="Gates"
+        columns={gateBulkColumns}
+        sampleRows={gateSampleRows}
+        onUpload={(data) => adminService.bulkUploadGates(data)}
+        onSuccess={() => {
+          fetchData();
+          setToast({ open: true, message: 'Campus gates imported successfully', severity: 'success' });
+        }}
       />
     </Box>
   );

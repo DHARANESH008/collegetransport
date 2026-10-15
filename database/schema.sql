@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS security_assignments (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 9. Bus Gate Entries Table (Recorded by Security)
--- Records are automatically purged after 3 months (90 days) by the background cleanup scheduler
+-- Records are automatically purged once every 6 months (Jan 1 & July 1) by the background cleanup scheduler
 CREATE TABLE IF NOT EXISTS bus_entries (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     bus_id BIGINT NOT NULL,
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS bus_entries (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 10. Trip Histories Table (Recorded by Driver)
--- Records are automatically purged after 3 months (90 days) by the background cleanup scheduler
+-- Records are automatically purged once every 6 months (Jan 1 & July 1) by the background cleanup scheduler
 CREATE TABLE IF NOT EXISTS trip_histories (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     bus_id BIGINT NOT NULL,

@@ -20,11 +20,12 @@ import {
   CircularProgress,
   InputAdornment
 } from '@mui/material';
-import { MapPin, Plus, Edit, Trash2, Search, Navigation } from 'lucide-react';
+import { MapPin, Plus, Edit, Trash2, Search, Navigation, UploadCloud } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { useLanguage } from '../../context/LanguageContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { NotificationToast } from '../../components/NotificationToast';
+import { BulkUploadModal } from '../../components/BulkUploadModal';
 
 export const RouteMasterPage = () => {
   const { t } = useLanguage();
@@ -45,6 +46,32 @@ export const RouteMasterPage = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [routeToDelete, setRouteToDelete] = useState(null);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
+  const routeBulkColumns = [
+    { key: 'routeName', label: 'Route Name', required: true, aliases: ['route', 'name', 'routename'] },
+    { key: 'startPoint', label: 'Start Point', required: true, aliases: ['origin', 'from', 'start', 'startpoint'] },
+    { key: 'endPoint', label: 'End Point', required: true, aliases: ['destination', 'to', 'end', 'endpoint'] },
+    { key: 'stops', label: 'Key Stops (Comma-separated)', required: false, aliases: ['stops', 'stages', 'viastops'] },
+    { key: 'approxDistanceKm', label: 'Distance (KM)', required: true, aliases: ['distance', 'km', 'approxkm', 'approxdistancekm'] }
+  ];
+
+  const routeSampleRows = [
+    {
+      routeName: 'Erode to Campus Express',
+      startPoint: 'Erode Bus Stand',
+      endPoint: 'College Campus',
+      stops: 'Solar, Thindal, Perundurai',
+      approxDistanceKm: 28.5
+    },
+    {
+      routeName: 'Tiruppur Via Avinashi',
+      startPoint: 'Old Bus Stand Tiruppur',
+      endPoint: 'College Campus',
+      stops: 'Avinashi, Vijayamangalam, Perundurai',
+      approxDistanceKm: 46.0
+    }
+  ];
 
   const fetchData = async () => {
     try {
@@ -153,14 +180,24 @@ export const RouteMasterPage = () => {
           </Box>
         </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<Plus size={18} />}
-          onClick={() => handleOpenDialog()}
-          sx={{ borderRadius: 3, fontWeight: 700, background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' }}
-        >
-          {t('masters.addRoute')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            startIcon={<UploadCloud size={18} />}
+            onClick={() => setBulkModalOpen(true)}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.bulkUpload') || 'Bulk Upload (Excel / CSV)'}
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<Plus size={18} />}
+            onClick={() => handleOpenDialog()}
+            sx={{ borderRadius: 3, fontWeight: 700, background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' }}
+          >
+            {t('masters.addRoute')}
+          </Button>
+        </Box>
       </Box>
 
       {/* Search Bar */}
@@ -341,6 +378,20 @@ export const RouteMasterPage = () => {
         message={toast.message}
         severity={toast.severity}
         onClose={() => setToast({ ...toast, open: false })}
+      />
+
+      <BulkUploadModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        title="Bulk Upload Bus Routes"
+        entityName="Routes"
+        columns={routeBulkColumns}
+        sampleRows={routeSampleRows}
+        onUpload={(data) => adminService.bulkUploadRoutes(data)}
+        onSuccess={() => {
+          fetchData();
+          setToast({ open: true, message: 'Routes imported successfully', severity: 'success' });
+        }}
       />
     </Box>
   );

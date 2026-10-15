@@ -26,7 +26,7 @@ public class MaintenanceController {
     @PostMapping("/cleanup-now")
     public ResponseEntity<ApiResponse<SystemCleanupLog>> triggerManualCleanup() {
         SystemCleanupLog log = cleanupScheduler.executeCleanup();
-        return ResponseEntity.ok(ApiResponse.ok("3-Month database retention cleanup executed successfully", log));
+        return ResponseEntity.ok(ApiResponse.ok("Periodic 6-Month database retention cleanup executed successfully", log));
     }
 
     @GetMapping("/cleanup-logs")

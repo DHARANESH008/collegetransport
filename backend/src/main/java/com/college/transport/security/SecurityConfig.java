@@ -68,6 +68,7 @@ public class SecurityConfig {
                     .requestMatchers("/api/driver/**").hasAnyAuthority("ROLE_DRIVER", "ROLE_ADMIN")
                     .requestMatchers("/api/reports/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_SECURITY", "ROLE_DRIVER")
                     .requestMatchers("/api/maintenance/**").hasAuthority("ROLE_ADMIN")
+                    .requestMatchers("/api/gps/**").permitAll()
                     .anyRequest().authenticated()
             );
 

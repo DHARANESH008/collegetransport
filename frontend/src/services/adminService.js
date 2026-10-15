@@ -123,7 +123,7 @@ export const adminService = {
     return response.data.data;
   },
 
-  // System 3-Month Cleanup
+  // System 6-Month Cleanup
   triggerCleanupNow: async () => {
     const response = await api.post('/maintenance/cleanup-now');
     return response.data;
@@ -131,5 +131,27 @@ export const adminService = {
   getCleanupLogs: async () => {
     const response = await api.get('/maintenance/cleanup-logs');
     return response.data.data;
+  },
+
+  // Master Data Bulk Uploads (Excel / CSV)
+  bulkUploadDrivers: async (drivers) => {
+    const response = await api.post('/admin/drivers/bulk', drivers);
+    return response.data;
+  },
+  bulkUploadBuses: async (buses) => {
+    const response = await api.post('/admin/buses/bulk', buses);
+    return response.data;
+  },
+  bulkUploadRoutes: async (routes) => {
+    const response = await api.post('/admin/routes/bulk', routes);
+    return response.data;
+  },
+  bulkUploadSecurityStaff: async (staffList) => {
+    const response = await api.post('/admin/security/bulk', staffList);
+    return response.data;
+  },
+  bulkUploadGates: async (gates) => {
+    const response = await api.post('/admin/gates/bulk', gates);
+    return response.data;
   }
 };

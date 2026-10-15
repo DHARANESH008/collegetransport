@@ -24,11 +24,12 @@ import {
   Avatar,
   Grid
 } from '@mui/material';
-import { Users, Plus, Edit, Trash2, Search, Phone, Mail, Bus, FileText, Droplet, MapPin, Eye, ShieldCheck, User } from 'lucide-react';
+import { Users, Plus, Edit, Trash2, Search, Phone, Mail, Bus, FileText, Droplet, MapPin, Eye, ShieldCheck, User, UploadCloud } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { useLanguage } from '../../context/LanguageContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { NotificationToast } from '../../components/NotificationToast';
+import { BulkUploadModal } from '../../components/BulkUploadModal';
 
 export const DriverMasterPage = () => {
   const { t } = useLanguage();
@@ -59,6 +60,44 @@ export const DriverMasterPage = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [driverToDelete, setDriverToDelete] = useState(null);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
+  const driverBulkColumns = [
+    { key: 'name', label: 'Driver Name', required: true, aliases: ['name', 'fullname', 'driver'] },
+    { key: 'email', label: 'Email', required: true, aliases: ['emailaddress', 'mail'], validate: (val) => (!val.includes('@') ? 'Invalid email format' : null) },
+    { key: 'mobileNumber', label: 'Mobile Number', required: true, aliases: ['phone', 'mobile', 'contact', 'phonenumber'] },
+    { key: 'username', label: 'Username', required: false, aliases: ['user', 'userid', 'driverid'] },
+    { key: 'password', label: 'Password', required: false, aliases: ['pass', 'pwd'] },
+    { key: 'licenseNumber', label: 'License Number', required: false, aliases: ['license', 'dlnumber', 'licenseno'] },
+    { key: 'bloodGroup', label: 'Blood Group', required: false, aliases: ['blood', 'bloodgroup'] },
+    { key: 'address', label: 'Address', required: false, aliases: ['city', 'location'] },
+    { key: 'assignedBusNumber', label: 'Assigned Bus #', required: false, aliases: ['bus', 'busnumber', 'busno'] }
+  ];
+
+  const driverSampleRows = [
+    {
+      name: 'K. Murugan',
+      email: 'murugan.k@svgi.edu.in',
+      mobileNumber: '9842156789',
+      username: 'drv_murugan',
+      password: 'Driver@123',
+      licenseNumber: 'TN33-2018-004521',
+      bloodGroup: 'O+',
+      address: 'Perundurai, Erode',
+      assignedBusNumber: 25
+    },
+    {
+      name: 'S. Selvam',
+      email: 'selvam.s@svgi.edu.in',
+      mobileNumber: '9842781234',
+      username: 'drv_selvam',
+      password: 'Driver@123',
+      licenseNumber: 'TN33-2020-009182',
+      bloodGroup: 'B+',
+      address: 'Bhavani, Erode',
+      assignedBusNumber: 42
+    }
+  ];
 
   const fetchData = async () => {
     try {
@@ -201,15 +240,26 @@ export const DriverMasterPage = () => {
           </Box>
         </Box>
 
-        <Button
-          variant="contained"
-          color="secondary"
-          startIcon={<Plus size={18} />}
-          onClick={() => handleOpenDialog()}
-          sx={{ borderRadius: 3, fontWeight: 700 }}
-        >
-          {t('masters.addDriver')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<UploadCloud size={18} />}
+            onClick={() => setBulkModalOpen(true)}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.bulkUpload') || 'Bulk Upload (Excel / CSV)'}
+          </Button>
+          <Button
+            variant="contained"
+            color="secondary"
+            startIcon={<Plus size={18} />}
+            onClick={() => handleOpenDialog()}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.addDriver')}
+          </Button>
+        </Box>
       </Box>
 
       {/* Search Bar */}
@@ -674,6 +724,20 @@ export const DriverMasterPage = () => {
         message={toast.message}
         severity={toast.severity}
         onClose={() => setToast({ ...toast, open: false })}
+      />
+
+      <BulkUploadModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        title="Bulk Upload Driver Accounts"
+        entityName="Drivers"
+        columns={driverBulkColumns}
+        sampleRows={driverSampleRows}
+        onUpload={(data) => adminService.bulkUploadDrivers(data)}
+        onSuccess={() => {
+          fetchData();
+          setToast({ open: true, message: 'Driver accounts imported successfully', severity: 'success' });
+        }}
       />
     </Box>
   );

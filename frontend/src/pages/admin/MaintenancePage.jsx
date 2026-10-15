@@ -51,7 +51,7 @@ export const MaintenancePage = () => {
       const res = await adminService.triggerCleanupNow();
       setToast({
         open: true,
-        message: res.message || '3-Month Data Retention cleanup completed successfully',
+        message: res.message || 'Periodic 6-Month Data Purge completed successfully',
         severity: 'success'
       });
       fetchLogs();
@@ -81,7 +81,7 @@ export const MaintenancePage = () => {
             {t('maintenance.title')}
           </Typography>
           <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-            Automated 3-Month Database Retention & Transient Data Purge Engine
+            Periodic 6-Month (Biannual) Database Purge & Semester Reset Engine
           </Typography>
         </Box>
       </Box>
@@ -101,7 +101,7 @@ export const MaintenancePage = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <CheckCircle2 size={18} color="#10b981" />
                 <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#f8fafc' }}>
-                  Automatic 90-Day (3-Month) Data Lifecycle Active
+                  Periodic 6-Month (Biannual Semester Purge) Active
                 </Typography>
               </Box>
               <Typography variant="body2" sx={{ color: '#cbd5e1', lineHeight: 1.6 }}>
@@ -119,7 +119,7 @@ export const MaintenancePage = () => {
                   sx={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#34d399', fontWeight: 600 }}
                 />
                 <Chip
-                  label="Scheduled Cron: Daily 00:00:00 (Midnight)"
+                  label="Scheduled Cron: Every 6 Months (1st Jan & 1st July 00:00:00)"
                   size="small"
                   sx={{ backgroundColor: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24', fontWeight: 600 }}
                 />
@@ -157,7 +157,7 @@ export const MaintenancePage = () => {
               <TableHead>
                 <TableRow>
                   <TableCell>Execution Timestamp</TableCell>
-                  <TableCell>Cutoff Date (90 Days Prior)</TableCell>
+                  <TableCell>Cycle Cutoff Date</TableCell>
                   <TableCell>Gate Entries Purged</TableCell>
                   <TableCell>Trip Histories Purged</TableCell>
                   <TableCell>Status</TableCell>

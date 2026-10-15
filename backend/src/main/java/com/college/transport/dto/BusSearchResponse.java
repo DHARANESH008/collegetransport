@@ -19,6 +19,10 @@ public class BusSearchResponse {
     private String entryDate;
     private String busStatus;
     private Integer capacity;
+    private Double latitude;
+    private Double longitude;
+    private Double currentSpeed;
+    private String gpsStatus;
 
     public BusSearchResponse() {}
 
@@ -156,5 +160,37 @@ public class BusSearchResponse {
 
     public void setCapacity(Integer capacity) {
         this.capacity = capacity;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
+    }
+
+    public Double getCurrentSpeed() {
+        return currentSpeed;
+    }
+
+    public void setCurrentSpeed(Double currentSpeed) {
+        this.currentSpeed = currentSpeed;
+    }
+
+    public String getGpsStatus() {
+        return gpsStatus;
+    }
+
+    public void setGpsStatus(String gpsStatus) {
+        this.gpsStatus = gpsStatus;
     }
 }

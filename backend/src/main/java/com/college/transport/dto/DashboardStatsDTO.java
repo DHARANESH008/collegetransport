@@ -24,6 +24,12 @@ public class DashboardStatsDTO {
     private List<Map<String, Object>> weeklyDistanceTrend;
     private List<Map<String, Object>> tripStatusDistribution;
 
+    // Periodic 6-Month Data Purge Warning
+    private String nextPurgeDate;
+    private Long daysUntilPurge;
+    private Boolean isPurgeWarningActive = false;
+    private String purgeWarningMessage;
+
     public DashboardStatsDTO() {}
 
     public Long getTotalBuses() {
@@ -144,5 +150,37 @@ public class DashboardStatsDTO {
 
     public void setTripStatusDistribution(List<Map<String, Object>> tripStatusDistribution) {
         this.tripStatusDistribution = tripStatusDistribution;
+    }
+
+    public String getNextPurgeDate() {
+        return nextPurgeDate;
+    }
+
+    public void setNextPurgeDate(String nextPurgeDate) {
+        this.nextPurgeDate = nextPurgeDate;
+    }
+
+    public Long getDaysUntilPurge() {
+        return daysUntilPurge;
+    }
+
+    public void setDaysUntilPurge(Long daysUntilPurge) {
+        this.daysUntilPurge = daysUntilPurge;
+    }
+
+    public Boolean getIsPurgeWarningActive() {
+        return isPurgeWarningActive;
+    }
+
+    public void setIsPurgeWarningActive(Boolean purgeWarningActive) {
+        isPurgeWarningActive = purgeWarningActive;
+    }
+
+    public String getPurgeWarningMessage() {
+        return purgeWarningMessage;
+    }
+
+    public void setPurgeWarningMessage(String purgeWarningMessage) {
+        this.purgeWarningMessage = purgeWarningMessage;
     }
 }

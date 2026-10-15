@@ -173,4 +173,35 @@ public class AdminController {
         String notes = body != null ? body.get("notes") : null;
         return ResponseEntity.ok(ApiResponse.ok("Reference ID generated successfully", adminService.generateReferenceId(notes)));
     }
+
+    // ---------------- Bulk Master Data Upload Endpoints ----------------
+    @PostMapping("/drivers/bulk")
+    public ResponseEntity<ApiResponse<BulkUploadResultDTO>> bulkUploadDrivers(@RequestBody List<DriverDTO> drivers) {
+        BulkUploadResultDTO result = adminService.bulkCreateDrivers(drivers);
+        return ResponseEntity.ok(ApiResponse.ok("Bulk driver import processed", result));
+    }
+
+    @PostMapping("/buses/bulk")
+    public ResponseEntity<ApiResponse<BulkUploadResultDTO>> bulkUploadBuses(@RequestBody List<BusDTO> buses) {
+        BulkUploadResultDTO result = adminService.bulkCreateBuses(buses);
+        return ResponseEntity.ok(ApiResponse.ok("Bulk bus import processed", result));
+    }
+
+    @PostMapping("/routes/bulk")
+    public ResponseEntity<ApiResponse<BulkUploadResultDTO>> bulkUploadRoutes(@RequestBody List<RouteDTO> routes) {
+        BulkUploadResultDTO result = adminService.bulkCreateRoutes(routes);
+        return ResponseEntity.ok(ApiResponse.ok("Bulk route import processed", result));
+    }
+
+    @PostMapping("/security/bulk")
+    public ResponseEntity<ApiResponse<BulkUploadResultDTO>> bulkUploadSecurityStaff(@RequestBody List<SecurityStaffDTO> staffList) {
+        BulkUploadResultDTO result = adminService.bulkCreateSecurityStaff(staffList);
+        return ResponseEntity.ok(ApiResponse.ok("Bulk security staff import processed", result));
+    }
+
+    @PostMapping("/gates/bulk")
+    public ResponseEntity<ApiResponse<BulkUploadResultDTO>> bulkUploadGates(@RequestBody List<GateDTO> gates) {
+        BulkUploadResultDTO result = adminService.bulkCreateGates(gates);
+        return ResponseEntity.ok(ApiResponse.ok("Bulk gate import processed", result));
+    }
 }

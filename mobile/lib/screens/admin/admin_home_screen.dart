@@ -154,6 +154,39 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                             Text('Driver: ${_searchedBus!['driverName']} (${_searchedBus!['driverMobile']})', style: const TextStyle(color: Colors.white70)),
                             Text('Gate Entry Time: ${_searchedBus!['securityGateEntryTime']}', style: const TextStyle(color: Colors.white70)),
                             Text('Distance: ${_searchedBus!['totalDistance'] ?? 0} KM • Students: ${_searchedBus!['studentCount'] ?? 0}', style: const TextStyle(color: AppColors.secondary, fontWeight: FontWeight.bold)),
+                            if (_searchedBus!['latitude'] != null && _searchedBus!['longitude'] != null) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.green.withOpacity(0.4)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.navigation, color: Colors.greenAccent, size: 22),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Live GPS: ${_searchedBus!['currentSpeed'] ?? 0} KM/H (${_searchedBus!['gpsStatus'] ?? "MOVING"})',
+                                            style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 13),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Coords: ${_searchedBus!['latitude'].toStringAsFixed(4)}, ${_searchedBus!['longitude'].toStringAsFixed(4)}',
+                                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ]
                           ]
                         ],
                       ),

@@ -40,9 +40,9 @@ A commercial ERP-grade College Transport Management System built with **Spring B
 - **1-to-1 Assignments**: Driver $\leftrightarrow$ Bus assignment, Security $\leftrightarrow$ Gate assignment.
 - **Reports & Telemetry Exports**: Filter daily, weekly, monthly reports and export to **PDF** (with official college banner header) and **Excel** (.xlsx).
 
-### 6. 🕒 Automated 3-Month Database Retention Policy
-- Automated background Spring Boot scheduler running every night at midnight (`@Scheduled(cron = "0 0 0 * * ?")`).
-- Purges transient `bus_entries` and `trip_histories` records older than **90 days (3 months)** while preserving master data.
+### 6. 🕒 Periodic 6-Month (Biannual Semester) Database Retention Policy
+- Automated background Spring Boot scheduler running strictly once every 6 months (`@Scheduled(cron = "0 0 0 1 1,7 ?")` on 1st January and 1st July at midnight).
+- Purges transient completed semester `bus_entries` and `trip_histories` records while permanently preserving master data (drivers, buses, routes, gates, security).
 - System Maintenance tab with full audit logs and manual "Clean Up Now" execution trigger.
 
 ---

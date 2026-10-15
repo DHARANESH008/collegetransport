@@ -8,7 +8,8 @@ import {
   Button,
   CircularProgress,
   IconButton,
-  Tooltip
+  Tooltip,
+  Chip
 } from '@mui/material';
 import {
   Bus,
@@ -23,7 +24,10 @@ import {
   RotateCw,
   TrendingUp,
   FileText,
-  Activity
+  Activity,
+  AlertTriangle,
+  Database,
+  Download
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -42,6 +46,7 @@ import { adminService } from '../../services/adminService';
 import { useLanguage } from '../../context/LanguageContext';
 import { StatCard } from '../../components/StatCard';
 import { BusSearchCard } from '../../components/BusSearchCard';
+import { LiveGpsTrackerModal } from '../../components/LiveGpsTrackerModal';
 import { useNavigate } from 'react-router-dom';
 
 const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
@@ -53,6 +58,8 @@ export const AdminDashboard = () => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [gpsModalOpen, setGpsModalOpen] = useState(false);
+  const [dashboardSimulatedDays, setDashboardSimulatedDays] = useState(null);
 
   const fetchStats = async () => {
     try {
@@ -117,6 +124,22 @@ export const AdminDashboard = () => {
 
           <Button
             variant="contained"
+            color="success"
+            onClick={() => setGpsModalOpen(true)}
+            startIcon={<Navigation size={18} />}
+            sx={{
+              borderRadius: 3,
+              backgroundColor: '#10b981',
+              fontWeight: 800,
+              boxShadow: '0 0 20px rgba(16, 185, 129, 0.4)',
+              '&:hover': { backgroundColor: '#059669' }
+            }}
+          >
+            Live GPS Tracker
+          </Button>
+
+          <Button
+            variant="contained"
             onClick={() => navigate('/admin/reports')}
             startIcon={<FileText size={18} />}
             sx={{ borderRadius: 3 }}
@@ -125,6 +148,173 @@ export const AdminDashboard = () => {
           </Button>
         </Box>
       </Box>
+
+      {/* 6-Month Semester Purge Notification Banner */}
+      {(() => {
+        const effectivePurgeDays = dashboardSimulatedDays !== null
+          ? dashboardSimulatedDays
+          : (stats?.daysUntilPurge ?? 90);
+        const isPurgeNoticeActive = stats?.isPurgeWarningActive || effectivePurgeDays <= 30;
+
+        if (isPurgeNoticeActive) {
+          return (
+            <Card
+              sx={{
+                background: effectivePurgeDays <= 10
+                  ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.16) 0%, rgba(185, 28, 28, 0.08) 100%)'
+                  : 'linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(217, 119, 6, 0.08) 100%)',
+                border: `1px solid ${effectivePurgeDays <= 10 ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)'}`,
+                borderRadius: 3.5,
+                p: { xs: 2, md: 2.5 },
+                boxShadow: effectivePurgeDays <= 10
+                  ? '0 10px 25px rgba(239, 68, 68, 0.2)'
+                  : '0 10px 25px rgba(245, 158, 11, 0.15)',
+                position: 'relative',
+                overflow: 'hidden'
+              }}
+            >
+              <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between', gap: 2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      borderRadius: 2.5,
+                      backgroundColor: effectivePurgeDays <= 10 ? 'rgba(239, 68, 68, 0.25)' : 'rgba(245, 158, 11, 0.25)',
+                      color: effectivePurgeDays <= 10 ? '#ef4444' : '#f59e0b',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    <AlertTriangle size={28} className={effectivePurgeDays <= 10 ? 'animate-pulse' : ''} />
+                  </Box>
+
+                  <Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap', mb: 0.5 }}>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#f8fafc', fontSize: { xs: '1rem', md: '1.15rem' } }}>
+                        {effectivePurgeDays <= 1
+                          ? '🔥 Final Day: Innu 1 day dhaan irukku!'
+                          : effectivePurgeDays <= 10
+                            ? `⚠️ Urgent: Balance innu ${effectivePurgeDays} days dhaan irukku!`
+                            : `📅 6-Month Semester Purge: Balance innu 1 month (${effectivePurgeDays} days) dhaan irukku!`}
+                      </Typography>
+                      <Chip
+                        label={effectivePurgeDays <= 10 ? 'HIGH PRIORITY' : 'LAST 1 MONTH NOTICE'}
+                        size="small"
+                        sx={{
+                          fontWeight: 800,
+                          fontSize: '0.7rem',
+                          height: 22,
+                          backgroundColor: effectivePurgeDays <= 10 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(245, 158, 11, 0.3)',
+                          color: effectivePurgeDays <= 10 ? '#fca5a5' : '#fde68a',
+                          border: `1px solid ${effectivePurgeDays <= 10 ? 'rgba(239, 68, 68, 0.5)' : 'rgba(245, 158, 11, 0.5)'}`
+                        }}
+                      />
+                    </Box>
+
+                    <Typography variant="body2" sx={{ color: '#cbd5e1', lineHeight: 1.5, maxWidth: '850px' }}>
+                      Next scheduled semester wipe is on <b>{stats?.nextPurgeDate || 'Jan 1 / July 1'} (Midnight 00:00:00)</b>. Transient data (Trip records, live GPS history, Gate logs) will be purged to optimize performance.
+                      <span style={{ color: '#34d399', fontWeight: 700, marginLeft: '6px' }}>
+                        🛡️ Master records (Buses, Drivers, Routes, Security, Gates) are permanently safe.
+                      </span>
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignSelf: { xs: 'stretch', md: 'center' } }}>
+                  <Button
+                    variant="contained"
+                    color={effectivePurgeDays <= 10 ? 'error' : 'warning'}
+                    startIcon={<Download size={16} />}
+                    onClick={() => navigate('/admin/reports')}
+                    sx={{ borderRadius: 2.5, fontWeight: 800, whiteSpace: 'nowrap' }}
+                  >
+                    Export / Backup Data
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    startIcon={<Database size={16} />}
+                    onClick={() => navigate('/admin/maintenance')}
+                    sx={{ borderRadius: 2.5, fontWeight: 700, borderColor: 'rgba(255, 255, 255, 0.25)', color: '#f8fafc', whiteSpace: 'nowrap' }}
+                  >
+                    Purge Settings
+                  </Button>
+                </Box>
+              </Box>
+
+              {/* Simulation buttons footer */}
+              <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+                <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.72rem' }}>
+                  💡 Notification rule: Starts displaying in the last 1 month (&le; 30 days) and increases urgency at &le; 10 days.
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                  <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, fontSize: '0.72rem' }}>Test:</Typography>
+                  <Button size="small" variant={dashboardSimulatedDays === 28 ? 'contained' : 'outlined'} color="warning" onClick={() => setDashboardSimulatedDays(28)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, borderRadius: 1.5 }}>
+                    1 Month (28d)
+                  </Button>
+                  <Button size="small" variant={dashboardSimulatedDays === 10 ? 'contained' : 'outlined'} color="error" onClick={() => setDashboardSimulatedDays(10)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, borderRadius: 1.5 }}>
+                    10 Days Left
+                  </Button>
+                  <Button size="small" variant={dashboardSimulatedDays === 1 ? 'contained' : 'outlined'} color="error" onClick={() => setDashboardSimulatedDays(1)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, borderRadius: 1.5 }}>
+                    1 Day Left
+                  </Button>
+                  {dashboardSimulatedDays !== null && (
+                    <Button size="small" variant="text" onClick={() => setDashboardSimulatedDays(null)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, color: '#94a3b8' }}>
+                      Reset ({stats?.daysUntilPurge ?? 90}d)
+                    </Button>
+                  )}
+                </Box>
+              </Box>
+            </Card>
+          );
+        }
+
+        return (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 1.5,
+              px: 2.2,
+              py: 1.2,
+              borderRadius: 2.5,
+              backgroundColor: 'rgba(59, 130, 246, 0.06)',
+              border: '1px solid rgba(59, 130, 246, 0.15)'
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
+              <Database size={16} color="#60a5fa" />
+              <Typography variant="body2" sx={{ color: '#cbd5e1', fontSize: '0.85rem' }}>
+                6-Month Semester Data Policy: Scheduled purge on <b>{stats?.nextPurgeDate || 'Next Semester'}</b> (in <b>{effectivePurgeDays} days</b>). Alert auto-activates during the last 30 days.
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+              <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, fontSize: '0.72rem' }}>Test Alert:</Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                color="warning"
+                onClick={() => setDashboardSimulatedDays(28)}
+                sx={{ fontSize: '0.68rem', py: 0.2, px: 1, borderRadius: 1.5 }}
+              >
+                1 Month (28d)
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                color="error"
+                onClick={() => setDashboardSimulatedDays(10)}
+                sx={{ fontSize: '0.68rem', py: 0.2, px: 1, borderRadius: 1.5 }}
+              >
+                10 Days Left
+              </Button>
+            </Box>
+          </Box>
+        );
+      })()}
 
       {/* Row 1: Key Telemetry Counters (10 KPIs required by prompt) */}
       <Grid container spacing={2.5}>
@@ -233,7 +423,7 @@ export const AdminDashboard = () => {
       </Grid>
 
       {/* Row 2: Real-Time Bus Inspector (0–150) */}
-      <BusSearchCard />
+      <BusSearchCard onOpenLiveMap={() => setGpsModalOpen(true)} />
 
       {/* Row 3: Visual Analytics (Recharts) */}
       <Grid container spacing={3}>
@@ -355,6 +545,12 @@ export const AdminDashboard = () => {
           </Card>
         </Grid>
       </Grid>
+
+      {/* Live GPS Tracker Modal */}
+      <LiveGpsTrackerModal
+        open={gpsModalOpen}
+        onClose={() => setGpsModalOpen(false)}
+      />
     </Box>
   );
 };

@@ -49,6 +49,9 @@ public class AdminService {
     private AdminReferenceRepository adminReferenceRepository;
 
     @Autowired
+    private GpsLocationRepository gpsLocationRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     // -------------------------------------------------------------
@@ -143,6 +146,38 @@ public class AdminService {
         statusDist.add(Map.of("name", "Pending", "value", Math.max(stats.getPendingTrips(), 1)));
         stats.setTripStatusDistribution(statusDist);
 
+        // Periodic 6-Month Semester Purge Warning (Jan 1 and July 1)
+        LocalDate curDate = LocalDate.now();
+        int curYear = curDate.getYear();
+        LocalDate nextPurgeDate;
+        if (curDate.isBefore(LocalDate.of(curYear, 7, 1))) {
+            nextPurgeDate = LocalDate.of(curYear, 7, 1);
+        } else {
+            nextPurgeDate = LocalDate.of(curYear + 1, 1, 1);
+        }
+        long daysUntil = java.time.temporal.ChronoUnit.DAYS.between(curDate, nextPurgeDate);
+        stats.setNextPurgeDate(nextPurgeDate.toString());
+        stats.setDaysUntilPurge(daysUntil);
+
+        // Warning activates within the last 1 month (<= 30 days)
+        if (daysUntil <= 30) {
+            stats.setIsPurgeWarningActive(true);
+            String remMsg;
+            if (daysUntil > 20) {
+                remMsg = "Balance innu 1 Month (" + daysUntil + " days) dhaan irukku!";
+            } else if (daysUntil > 1) {
+                remMsg = "Balance innu " + daysUntil + " days dhaan irukku!";
+            } else if (daysUntil == 1) {
+                remMsg = "Final Warning: Innu 1 day dhaan irukku! Tomorrow midnight-la data purge aagum!";
+            } else {
+                remMsg = "Urgent: Innaiku midnight-la 6-Month Semester data purge aagum!";
+            }
+            stats.setPurgeWarningMessage(remMsg);
+        } else {
+            stats.setIsPurgeWarningActive(false);
+            stats.setPurgeWarningMessage("Next scheduled 6-Month Semester Data Purge on " + nextPurgeDate + " (" + daysUntil + " days remaining)");
+        }
+
         return stats;
     }
 
@@ -223,6 +258,14 @@ public class AdminService {
             res.setStudentCount(0);
             res.setJourneyStatus("NOT_STARTED");
         }
+
+        // Live GPS Telemetry
+        gpsLocationRepository.findByBusNumber(bus.getBusNumber()).ifPresent(loc -> {
+            res.setLatitude(loc.getLatitude());
+            res.setLongitude(loc.getLongitude());
+            res.setCurrentSpeed(loc.getSpeed());
+            res.setGpsStatus(loc.getStatus());
+        });
 
         return res;
     }
@@ -826,5 +869,324 @@ public class AdminService {
         dto.setCreatedAt(ref.getCreatedAt());
         dto.setNotes(ref.getNotes());
         return dto;
+    }
+
+    // -------------------------------------------------------------
+    // Bulk Operations for Master Data Entry (Excel / CSV)
+    // -------------------------------------------------------------
+    @Transactional
+    public BulkUploadResultDTO bulkCreateDrivers(List<DriverDTO> list) {
+        int total = list != null ? list.size() : 0;
+        int success = 0;
+        int failed = 0;
+        List<String> errors = new ArrayList<>();
+        List<String> successMessages = new ArrayList<>();
+
+        if (list == null || list.isEmpty()) {
+            return new BulkUploadResultDTO(0, 0, 0, List.of("No driver data provided in file"), List.of());
+        }
+
+        Role driverRole = roleRepository.findByName(RoleType.ROLE_DRIVER)
+                .orElseGet(() -> roleRepository.save(new Role(RoleType.ROLE_DRIVER)));
+
+        for (int i = 0; i < list.size(); i++) {
+            DriverDTO dto = list.get(i);
+            int rowNum = i + 1;
+            try {
+                if (dto.getName() == null || dto.getName().trim().isEmpty()) {
+                    throw new BadRequestException("Driver name is required");
+                }
+                if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
+                    throw new BadRequestException("Email is required");
+                }
+                if (dto.getMobileNumber() == null || dto.getMobileNumber().trim().isEmpty()) {
+                    throw new BadRequestException("Mobile number is required");
+                }
+                String username = (dto.getUsername() != null && !dto.getUsername().trim().isEmpty())
+                        ? dto.getUsername().trim()
+                        : dto.getEmail().split("@")[0].trim().toLowerCase();
+
+                if (userRepository.existsByUsername(username)) {
+                    throw new BadRequestException("Username '" + username + "' is already taken");
+                }
+                if (userRepository.existsByEmail(dto.getEmail().trim().toLowerCase())) {
+                    throw new BadRequestException("Email '" + dto.getEmail() + "' is already registered");
+                }
+
+                String rawPwd = (dto.getPassword() != null && dto.getPassword().trim().length() >= 6)
+                        ? dto.getPassword().trim()
+                        : "Driver@123";
+
+                User user = new User();
+                user.setName(dto.getName().trim());
+                user.setEmail(dto.getEmail().trim().toLowerCase());
+                user.setMobileNumber(dto.getMobileNumber().trim());
+                user.setLicenseNumber(dto.getLicenseNumber() != null ? dto.getLicenseNumber().trim() : null);
+                user.setBloodGroup(dto.getBloodGroup() != null ? dto.getBloodGroup().trim() : "O+");
+                user.setAddress(dto.getAddress() != null ? dto.getAddress().trim() : null);
+                user.setPhotoUrl(dto.getPhotoUrl() != null ? dto.getPhotoUrl().trim() : null);
+                user.setUsername(username);
+                user.setPassword(passwordEncoder.encode(rawPwd));
+                user.setRole(driverRole);
+                user.setStatus(User.Status.ACTIVE);
+
+                user = userRepository.save(user);
+
+                // Auto-link bus if provided by ID or Bus Number
+                if (dto.getAssignedBusNumber() != null) {
+                    final User savedUser = user;
+                    busRepository.findByBusNumber(dto.getAssignedBusNumber()).ifPresent(bus -> {
+                        driverAssignmentRepository.findByBusId(bus.getId()).ifPresent(old -> driverAssignmentRepository.delete(old));
+                        DriverAssignment da = new DriverAssignment(savedUser, bus);
+                        driverAssignmentRepository.saveAndFlush(da);
+                    });
+                } else if (dto.getAssignedBusId() != null) {
+                    final User savedUser = user;
+                    busRepository.findById(dto.getAssignedBusId()).ifPresent(bus -> {
+                        driverAssignmentRepository.findByBusId(bus.getId()).ifPresent(old -> driverAssignmentRepository.delete(old));
+                        DriverAssignment da = new DriverAssignment(savedUser, bus);
+                        driverAssignmentRepository.saveAndFlush(da);
+                    });
+                }
+
+                success++;
+                successMessages.add("Row " + rowNum + " (" + user.getName() + "): Created successfully");
+            } catch (Exception ex) {
+                failed++;
+                errors.add("Row " + rowNum + (dto.getName() != null ? " [" + dto.getName() + "]" : "") + ": " + ex.getMessage());
+            }
+        }
+
+        return new BulkUploadResultDTO(total, success, failed, errors, successMessages);
+    }
+
+    @Transactional
+    public BulkUploadResultDTO bulkCreateBuses(List<BusDTO> list) {
+        int total = list != null ? list.size() : 0;
+        int success = 0;
+        int failed = 0;
+        List<String> errors = new ArrayList<>();
+        List<String> successMessages = new ArrayList<>();
+
+        if (list == null || list.isEmpty()) {
+            return new BulkUploadResultDTO(0, 0, 0, List.of("No bus data provided in file"), List.of());
+        }
+
+        for (int i = 0; i < list.size(); i++) {
+            BusDTO dto = list.get(i);
+            int rowNum = i + 1;
+            try {
+                if (dto.getBusNumber() == null) {
+                    throw new BadRequestException("Bus Number is required");
+                }
+                if (dto.getBusNumber() < 0 || dto.getBusNumber() > 150) {
+                    throw new BadRequestException("Bus Number must be between 0 and 150");
+                }
+                if (busRepository.existsByBusNumber(dto.getBusNumber())) {
+                    throw new BadRequestException("Bus Number " + dto.getBusNumber() + " already exists");
+                }
+                if (dto.getRegistrationNumber() == null || dto.getRegistrationNumber().trim().isEmpty()) {
+                    throw new BadRequestException("Registration Plate Number is required");
+                }
+                String regNo = dto.getRegistrationNumber().trim().toUpperCase();
+                if (busRepository.existsByRegistrationNumber(regNo)) {
+                    throw new BadRequestException("Registration Number '" + regNo + "' already exists");
+                }
+
+                Bus bus = new Bus();
+                bus.setBusNumber(dto.getBusNumber());
+                bus.setRegistrationNumber(regNo);
+                bus.setCapacity(dto.getCapacity() != null && dto.getCapacity() > 0 ? dto.getCapacity() : 55);
+                bus.setStatus(dto.getStatus() != null ? Bus.Status.valueOf(dto.getStatus().toUpperCase()) : Bus.Status.ACTIVE);
+
+                // Auto-link route by ID or Name
+                if (dto.getRouteId() != null) {
+                    routeRepository.findById(dto.getRouteId()).ifPresent(bus::setRoute);
+                } else if (dto.getRouteName() != null && !dto.getRouteName().trim().isEmpty()) {
+                    routeRepository.findByRouteName(dto.getRouteName().trim()).ifPresent(bus::setRoute);
+                }
+
+                // Auto-link gate by ID or Name
+                if (dto.getAssignedGateId() != null) {
+                    gateRepository.findById(dto.getAssignedGateId()).ifPresent(bus::setAssignedGate);
+                } else if (dto.getAssignedGateName() != null && !dto.getAssignedGateName().trim().isEmpty()) {
+                    gateRepository.findByGateName(dto.getAssignedGateName().trim()).ifPresent(bus::setAssignedGate);
+                }
+
+                busRepository.save(bus);
+                success++;
+                successMessages.add("Row " + rowNum + " (Bus #" + bus.getBusNumber() + "): Created successfully");
+            } catch (Exception ex) {
+                failed++;
+                errors.add("Row " + rowNum + " [Bus " + (dto.getBusNumber() != null ? "#" + dto.getBusNumber() : "Unknown") + "]: " + ex.getMessage());
+            }
+        }
+
+        return new BulkUploadResultDTO(total, success, failed, errors, successMessages);
+    }
+
+    @Transactional
+    public BulkUploadResultDTO bulkCreateRoutes(List<RouteDTO> list) {
+        int total = list != null ? list.size() : 0;
+        int success = 0;
+        int failed = 0;
+        List<String> errors = new ArrayList<>();
+        List<String> successMessages = new ArrayList<>();
+
+        if (list == null || list.isEmpty()) {
+            return new BulkUploadResultDTO(0, 0, 0, List.of("No route data provided in file"), List.of());
+        }
+
+        for (int i = 0; i < list.size(); i++) {
+            RouteDTO dto = list.get(i);
+            int rowNum = i + 1;
+            try {
+                if (dto.getRouteName() == null || dto.getRouteName().trim().isEmpty()) {
+                    throw new BadRequestException("Route name is required");
+                }
+                String rName = dto.getRouteName().trim();
+                if (routeRepository.existsByRouteName(rName)) {
+                    throw new BadRequestException("Route name '" + rName + "' already exists");
+                }
+                if (dto.getStartPoint() == null || dto.getStartPoint().trim().isEmpty()) {
+                    throw new BadRequestException("Start point is required");
+                }
+                if (dto.getEndPoint() == null || dto.getEndPoint().trim().isEmpty()) {
+                    throw new BadRequestException("End point is required");
+                }
+
+                Route r = new Route(
+                        rName,
+                        dto.getStartPoint().trim(),
+                        dto.getEndPoint().trim(),
+                        dto.getStops() != null ? dto.getStops().trim() : null,
+                        dto.getApproxDistanceKm() != null ? dto.getApproxDistanceKm() : 25.0
+                );
+                routeRepository.save(r);
+                success++;
+                successMessages.add("Row " + rowNum + " (" + rName + "): Created successfully");
+            } catch (Exception ex) {
+                failed++;
+                errors.add("Row " + rowNum + " [" + (dto.getRouteName() != null ? dto.getRouteName() : "Route") + "]: " + ex.getMessage());
+            }
+        }
+
+        return new BulkUploadResultDTO(total, success, failed, errors, successMessages);
+    }
+
+    @Transactional
+    public BulkUploadResultDTO bulkCreateSecurityStaff(List<SecurityStaffDTO> list) {
+        int total = list != null ? list.size() : 0;
+        int success = 0;
+        int failed = 0;
+        List<String> errors = new ArrayList<>();
+        List<String> successMessages = new ArrayList<>();
+
+        if (list == null || list.isEmpty()) {
+            return new BulkUploadResultDTO(0, 0, 0, List.of("No security staff data provided in file"), List.of());
+        }
+
+        Role securityRole = roleRepository.findByName(RoleType.ROLE_SECURITY)
+                .orElseGet(() -> roleRepository.save(new Role(RoleType.ROLE_SECURITY)));
+
+        for (int i = 0; i < list.size(); i++) {
+            SecurityStaffDTO dto = list.get(i);
+            int rowNum = i + 1;
+            try {
+                if (dto.getName() == null || dto.getName().trim().isEmpty()) {
+                    throw new BadRequestException("Security staff name is required");
+                }
+                if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
+                    throw new BadRequestException("Email is required");
+                }
+                if (dto.getMobileNumber() == null || dto.getMobileNumber().trim().isEmpty()) {
+                    throw new BadRequestException("Mobile number is required");
+                }
+                String username = (dto.getUsername() != null && !dto.getUsername().trim().isEmpty())
+                        ? dto.getUsername().trim()
+                        : dto.getEmail().split("@")[0].trim().toLowerCase();
+
+                if (userRepository.existsByUsername(username)) {
+                    throw new BadRequestException("Username '" + username + "' is already taken");
+                }
+                if (userRepository.existsByEmail(dto.getEmail().trim().toLowerCase())) {
+                    throw new BadRequestException("Email '" + dto.getEmail() + "' is already registered");
+                }
+
+                String rawPwd = (dto.getPassword() != null && dto.getPassword().trim().length() >= 6)
+                        ? dto.getPassword().trim()
+                        : "Security@123";
+
+                User user = new User();
+                user.setName(dto.getName().trim());
+                user.setEmail(dto.getEmail().trim().toLowerCase());
+                user.setMobileNumber(dto.getMobileNumber().trim());
+                user.setUsername(username);
+                user.setPassword(passwordEncoder.encode(rawPwd));
+                user.setRole(securityRole);
+                user.setStatus(User.Status.ACTIVE);
+
+                user = userRepository.save(user);
+
+                // Auto-link gate by ID or Name
+                final User savedUser = user;
+                if (dto.getAssignedGateId() != null) {
+                    gateRepository.findById(dto.getAssignedGateId()).ifPresent(gate -> {
+                        SecurityAssignment sa = new SecurityAssignment(savedUser, gate);
+                        securityAssignmentRepository.saveAndFlush(sa);
+                    });
+                } else if (dto.getAssignedGateName() != null && !dto.getAssignedGateName().trim().isEmpty()) {
+                    gateRepository.findByGateName(dto.getAssignedGateName().trim()).ifPresent(gate -> {
+                        SecurityAssignment sa = new SecurityAssignment(savedUser, gate);
+                        securityAssignmentRepository.saveAndFlush(sa);
+                    });
+                }
+
+                success++;
+                successMessages.add("Row " + rowNum + " (" + user.getName() + "): Created successfully");
+            } catch (Exception ex) {
+                failed++;
+                errors.add("Row " + rowNum + (dto.getName() != null ? " [" + dto.getName() + "]" : "") + ": " + ex.getMessage());
+            }
+        }
+
+        return new BulkUploadResultDTO(total, success, failed, errors, successMessages);
+    }
+
+    @Transactional
+    public BulkUploadResultDTO bulkCreateGates(List<GateDTO> list) {
+        int total = list != null ? list.size() : 0;
+        int success = 0;
+        int failed = 0;
+        List<String> errors = new ArrayList<>();
+        List<String> successMessages = new ArrayList<>();
+
+        if (list == null || list.isEmpty()) {
+            return new BulkUploadResultDTO(0, 0, 0, List.of("No gate data provided in file"), List.of());
+        }
+
+        for (int i = 0; i < list.size(); i++) {
+            GateDTO dto = list.get(i);
+            int rowNum = i + 1;
+            try {
+                if (dto.getGateName() == null || dto.getGateName().trim().isEmpty()) {
+                    throw new BadRequestException("Gate name is required");
+                }
+                String gName = dto.getGateName().trim();
+                if (gateRepository.existsByGateName(gName)) {
+                    throw new BadRequestException("Gate name '" + gName + "' already exists");
+                }
+
+                Gate g = new Gate(gName, dto.getDescription() != null ? dto.getDescription().trim() : null);
+                gateRepository.save(g);
+                success++;
+                successMessages.add("Row " + rowNum + " (" + gName + "): Created successfully");
+            } catch (Exception ex) {
+                failed++;
+                errors.add("Row " + rowNum + " [" + (dto.getGateName() != null ? dto.getGateName() : "Gate") + "]: " + ex.getMessage());
+            }
+        }
+
+        return new BulkUploadResultDTO(total, success, failed, errors, successMessages);
     }
 }

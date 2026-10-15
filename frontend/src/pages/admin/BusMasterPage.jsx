@@ -22,11 +22,12 @@ import {
   CircularProgress,
   InputAdornment
 } from '@mui/material';
-import { Bus, Plus, Edit, Trash2, Search, MapPin, DoorOpen, Users } from 'lucide-react';
+import { Bus, Plus, Edit, Trash2, Search, MapPin, DoorOpen, Users, UploadCloud } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { useLanguage } from '../../context/LanguageContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { NotificationToast } from '../../components/NotificationToast';
+import { BulkUploadModal } from '../../components/BulkUploadModal';
 
 export const BusMasterPage = () => {
   const { t } = useLanguage();
@@ -54,6 +55,44 @@ export const BusMasterPage = () => {
 
   // Toast
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
+  const busBulkColumns = [
+    {
+      key: 'busNumber',
+      label: 'Bus Number',
+      required: true,
+      aliases: ['bus', 'busnumber', 'busno', 'number'],
+      validate: (val) => {
+        const n = parseInt(val, 10);
+        return isNaN(n) || n < 0 || n > 150 ? 'Bus number must be between 0 and 150' : null;
+      }
+    },
+    { key: 'registrationNumber', label: 'Registration Plate', required: true, aliases: ['regno', 'registration', 'platenumber', 'vehicleplate'] },
+    { key: 'capacity', label: 'Capacity', required: false, aliases: ['seats', 'capacity', 'studentseats'] },
+    { key: 'routeName', label: 'Route Name', required: false, aliases: ['route', 'routename'] },
+    { key: 'assignedGateName', label: 'Assigned Gate', required: false, aliases: ['gate', 'gatename', 'assignedgate'] },
+    { key: 'status', label: 'Status', required: false, aliases: ['status', 'busstatus'] }
+  ];
+
+  const busSampleRows = [
+    {
+      busNumber: 25,
+      registrationNumber: 'TN 33 BB 1025',
+      capacity: 55,
+      routeName: 'Erode Central',
+      assignedGateName: 'Main Gate 1',
+      status: 'ACTIVE'
+    },
+    {
+      busNumber: 42,
+      registrationNumber: 'TN 33 BB 1042',
+      capacity: 60,
+      routeName: 'Tiruppur Express',
+      assignedGateName: 'North Gate 2',
+      status: 'ACTIVE'
+    }
+  ];
 
   const fetchData = async () => {
     try {
@@ -184,14 +223,24 @@ export const BusMasterPage = () => {
           </Box>
         </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<Plus size={18} />}
-          onClick={() => handleOpenDialog()}
-          sx={{ borderRadius: 3, fontWeight: 700 }}
-        >
-          {t('masters.addBus')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            startIcon={<UploadCloud size={18} />}
+            onClick={() => setBulkModalOpen(true)}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.bulkUpload') || 'Bulk Upload (Excel / CSV)'}
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<Plus size={18} />}
+            onClick={() => handleOpenDialog()}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.addBus')}
+          </Button>
+        </Box>
       </Box>
 
       {/* Filter & Search Bar */}
@@ -444,6 +493,20 @@ export const BusMasterPage = () => {
         message={toast.message}
         severity={toast.severity}
         onClose={() => setToast({ ...toast, open: false })}
+      />
+
+      <BulkUploadModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        title="Bulk Upload College Buses (0 - 150)"
+        entityName="Buses"
+        columns={busBulkColumns}
+        sampleRows={busSampleRows}
+        onUpload={(data) => adminService.bulkUploadBuses(data)}
+        onSuccess={() => {
+          fetchData();
+          setToast({ open: true, message: 'Buses imported successfully', severity: 'success' });
+        }}
       />
     </Box>
   );

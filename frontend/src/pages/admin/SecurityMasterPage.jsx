@@ -22,11 +22,12 @@ import {
   CircularProgress,
   InputAdornment
 } from '@mui/material';
-import { ShieldCheck, Plus, Edit, Trash2, Search, Phone, Mail, DoorOpen } from 'lucide-react';
+import { ShieldCheck, Plus, Edit, Trash2, Search, Phone, Mail, DoorOpen, UploadCloud } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import { useLanguage } from '../../context/LanguageContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { NotificationToast } from '../../components/NotificationToast';
+import { BulkUploadModal } from '../../components/BulkUploadModal';
 
 export const SecurityMasterPage = () => {
   const { t } = useLanguage();
@@ -50,6 +51,35 @@ export const SecurityMasterPage = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [staffToDelete, setStaffToDelete] = useState(null);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
+  const securityBulkColumns = [
+    { key: 'name', label: 'Security Staff Name', required: true, aliases: ['name', 'staffname', 'securityname'] },
+    { key: 'email', label: 'Email', required: true, aliases: ['emailaddress', 'mail'], validate: (val) => (!val.includes('@') ? 'Invalid email format' : null) },
+    { key: 'mobileNumber', label: 'Mobile Number', required: true, aliases: ['phone', 'mobile', 'contact', 'phonenumber'] },
+    { key: 'username', label: 'Username', required: false, aliases: ['user', 'userid', 'securityid'] },
+    { key: 'password', label: 'Password', required: false, aliases: ['pass', 'pwd'] },
+    { key: 'assignedGateName', label: 'Assigned Gate Name', required: false, aliases: ['gate', 'gatename', 'assignedgate'] }
+  ];
+
+  const securitySampleRows = [
+    {
+      name: 'R. Periasamy',
+      email: 'periasamy.sec@svgi.edu.in',
+      mobileNumber: '9843210123',
+      username: 'sec_periasamy',
+      password: 'Security@123',
+      assignedGateName: 'Main Gate 1'
+    },
+    {
+      name: 'M. Dharmalingam',
+      email: 'dharmalingam.sec@svgi.edu.in',
+      mobileNumber: '9843210456',
+      username: 'sec_dharma',
+      password: 'Security@123',
+      assignedGateName: 'North Gate 2'
+    }
+  ];
 
   const fetchData = async () => {
     try {
@@ -173,15 +203,25 @@ export const SecurityMasterPage = () => {
           </Box>
         </Box>
 
-        <Button
-          variant="contained"
-          color="warning"
-          startIcon={<Plus size={18} />}
-          onClick={() => handleOpenDialog()}
-          sx={{ borderRadius: 3, fontWeight: 700 }}
-        >
-          {t('masters.addSecurity')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            startIcon={<UploadCloud size={18} />}
+            onClick={() => setBulkModalOpen(true)}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.bulkUpload') || 'Bulk Upload (Excel / CSV)'}
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            startIcon={<Plus size={18} />}
+            onClick={() => handleOpenDialog()}
+            sx={{ borderRadius: 3, fontWeight: 700 }}
+          >
+            {t('masters.addSecurity')}
+          </Button>
+        </Box>
       </Box>
 
       {/* Search Bar */}
@@ -422,6 +462,20 @@ export const SecurityMasterPage = () => {
         message={toast.message}
         severity={toast.severity}
         onClose={() => setToast({ ...toast, open: false })}
+      />
+
+      <BulkUploadModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        title="Bulk Upload Security Staff Accounts"
+        entityName="Security_Staff"
+        columns={securityBulkColumns}
+        sampleRows={securitySampleRows}
+        onUpload={(data) => adminService.bulkUploadSecurityStaff(data)}
+        onSuccess={() => {
+          fetchData();
+          setToast({ open: true, message: 'Security staff accounts imported successfully', severity: 'success' });
+        }}
       />
     </Box>
   );

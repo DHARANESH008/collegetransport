@@ -153,7 +153,7 @@ export const Sidebar = ({ mobileOpen, onMobileClose }) => {
 
       <Box sx={{ mt: 'auto', p: 1.5, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.05)' }}>
         <Typography variant="caption" sx={{ color: '#94a3b8', display: 'block', fontWeight: 600 }}>
-          3-Minute Auto-Retention Policy
+          6-Month Auto-Retention Policy
         </Typography>
         <Typography variant="caption" sx={{ color: '#10b981', fontSize: '0.7rem' }}>
           • Active Data Lifecycle

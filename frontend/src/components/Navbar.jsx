@@ -10,9 +10,12 @@ import {
   Menu,
   MenuItem,
   Divider,
-  Button
+  Button,
+  Badge,
+  Tooltip
 } from '@mui/material';
-import { Bus, LogOut, Shield, User, Clock, Menu as MenuIcon } from 'lucide-react';
+import { Bus, LogOut, Shield, User, Clock, Menu as MenuIcon, Bell, AlertTriangle, Download, Database, CheckCircle2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -21,13 +24,33 @@ import logoImg from '../assets/logo.png';
 export const Navbar = ({ onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
+  const [notifAnchorEl, setNotifAnchorEl] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [simulatedDays, setSimulatedDays] = useState(null);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Calculate days remaining until next 6-month scheduled purge (Jan 1 or July 1)
+  const calculatePurgeCountdown = () => {
+    const now = new Date();
+    const curYear = now.getFullYear();
+    let nextPurge = new Date(curYear, 6, 1, 0, 0, 0); // July 1
+    if (now >= nextPurge) {
+      nextPurge = new Date(curYear + 1, 0, 1, 0, 0, 0); // Jan 1 next year
+    }
+    const diffTime = nextPurge.getTime() - now.getTime();
+    const days = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return { nextPurge, days };
+  };
+
+  const purgeInfo = calculatePurgeCountdown();
+  const effectiveDays = simulatedDays !== null ? simulatedDays : purgeInfo.days;
+  const isNoticeActive = effectiveDays <= 30; // Starts showing in the last 1 month
 
   const handleMenuOpen = (event) => {
     setAnchorEl(event.currentTarget);
@@ -35,6 +58,14 @@ export const Navbar = ({ onToggleSidebar }) => {
 
   const handleMenuClose = () => {
     setAnchorEl(null);
+  };
+
+  const handleNotifOpen = (event) => {
+    setNotifAnchorEl(event.currentTarget);
+  };
+
+  const handleNotifClose = () => {
+    setNotifAnchorEl(null);
   };
 
   const getRoleBadgeColor = () => {
@@ -154,6 +185,240 @@ export const Navbar = ({ onToggleSidebar }) => {
                 boxShadow: '0 0 10px rgba(59, 130, 246, 0.2)'
               }}
             />
+          )}
+
+          {/* Admin Notification Bell */}
+          {user?.role === 'ROLE_ADMIN' && (
+            <>
+              <Tooltip title={isNoticeActive ? (effectiveDays <= 10 ? `⚠️ Urgent Alert: Balance innu ${effectiveDays} days dhaan irukku!` : `⚠️ Purge Warning: Balance innu 1 month (${effectiveDays} days) dhaan irukku!`) : "Admin Notifications"}>
+                <IconButton
+                  onClick={handleNotifOpen}
+                  sx={{
+                    color: isNoticeActive ? (effectiveDays <= 10 ? '#ef4444' : '#f59e0b') : '#94a3b8',
+                    backgroundColor: isNoticeActive
+                      ? (effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(245, 158, 11, 0.12)')
+                      : 'rgba(255, 255, 255, 0.05)',
+                    border: isNoticeActive
+                      ? `1px solid ${effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.5)' : 'rgba(245, 158, 11, 0.4)'}`
+                      : '1px solid rgba(255, 255, 255, 0.08)',
+                    transition: 'all 0.2s ease',
+                    position: 'relative',
+                    '&:hover': {
+                      backgroundColor: isNoticeActive ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255, 255, 255, 0.1)',
+                      transform: 'scale(1.05)'
+                    }
+                  }}
+                >
+                  <Badge
+                    color={effectiveDays <= 10 ? "error" : "warning"}
+                    variant={isNoticeActive ? "standard" : "dot"}
+                    badgeContent={isNoticeActive ? (effectiveDays <= 10 ? "!" : "1") : 0}
+                    invisible={!isNoticeActive}
+                  >
+                    <Bell size={20} className={isNoticeActive && effectiveDays <= 10 ? "animate-pulse" : ""} />
+                  </Badge>
+                </IconButton>
+              </Tooltip>
+
+              <Menu
+                anchorEl={notifAnchorEl}
+                open={Boolean(notifAnchorEl)}
+                onClose={handleNotifClose}
+                PaperProps={{
+                  sx: {
+                    mt: 1.5,
+                    backgroundColor: '#0f172a',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    borderRadius: 3,
+                    width: { xs: 340, sm: 420 },
+                    maxWidth: '94vw',
+                    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+                    overflow: 'hidden',
+                    p: 0
+                  }
+                }}
+              >
+                {/* Header */}
+                <Box
+                  sx={{
+                    px: 2.5,
+                    py: 1.8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                    background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.95) 100%)'
+                  }}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
+                    <Bell size={18} color="#60a5fa" />
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+                      Admin Notifications
+                    </Typography>
+                  </Box>
+                  <Chip
+                    label={isNoticeActive ? (effectiveDays <= 10 ? 'URGENT' : '1 MONTH LEFT') : 'SCHEDULED'}
+                    size="small"
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: '0.7rem',
+                      height: 22,
+                      backgroundColor: isNoticeActive
+                        ? (effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)')
+                        : 'rgba(16, 185, 129, 0.15)',
+                      color: isNoticeActive
+                        ? (effectiveDays <= 10 ? '#ef4444' : '#f59e0b')
+                        : '#34d399',
+                      border: `1px solid ${isNoticeActive ? (effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.4)' : 'rgba(245, 158, 11, 0.3)') : 'rgba(16, 185, 129, 0.3)'}`
+                    }}
+                  />
+                </Box>
+
+                {/* Body Content */}
+                <Box sx={{ p: 2 }}>
+                  {/* Alert Card */}
+                  <Box
+                    sx={{
+                      p: 2,
+                      borderRadius: 2.5,
+                      backgroundColor: isNoticeActive
+                        ? (effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.08)')
+                        : 'rgba(59, 130, 246, 0.08)',
+                      border: `1px solid ${
+                        isNoticeActive
+                          ? (effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.3)')
+                          : 'rgba(59, 130, 246, 0.2)'
+                      }`,
+                      mb: 2
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+                      <Box
+                        sx={{
+                          p: 1,
+                          borderRadius: 2,
+                          backgroundColor: isNoticeActive
+                            ? (effectiveDays <= 10 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)')
+                            : 'rgba(59, 130, 246, 0.15)',
+                          color: isNoticeActive
+                            ? (effectiveDays <= 10 ? '#ef4444' : '#f59e0b')
+                            : '#60a5fa',
+                          flexShrink: 0
+                        }}
+                      >
+                        {isNoticeActive ? <AlertTriangle size={22} /> : <Database size={22} />}
+                      </Box>
+
+                      <Box sx={{ flex: 1 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#f8fafc', fontSize: '0.9rem', mb: 0.5 }}>
+                          {isNoticeActive
+                            ? (effectiveDays <= 10
+                                ? `⚠️ Balance innu ${effectiveDays} days dhaan irukku!`
+                                : `⚠️ Balance innu 1 month (${effectiveDays} days) dhaan irukku!`)
+                            : `6-Month Semester Purge Scheduled`}
+                        </Typography>
+
+                        <Typography variant="caption" sx={{ color: '#cbd5e1', display: 'block', lineHeight: 1.5, mb: 1.2 }}>
+                          {isNoticeActive ? (
+                            <>
+                              Semester transient logs (telemetry & gate entries) scheduled wipe-ku <b>{effectiveDays <= 10 ? `${effectiveDays} days` : '1 month-kkul'}</b> time irukku (Purge Date: <b>{purgeInfo.nextPurge.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} at 00:00:00</b>). Backup export pannikonga.
+                            </>
+                          ) : (
+                            <>
+                              Next biannual semester purge is scheduled on <b>{purgeInfo.nextPurge.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</b> (in <b>{effectiveDays} days</b>). Alert activates automatically in the final 30 days (1 month).
+                            </>
+                          )}
+                        </Typography>
+
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 0.8, borderRadius: 1.5, backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                          <CheckCircle2 size={14} color="#34d399" />
+                          <Typography variant="caption" sx={{ color: '#a7f3d0', fontSize: '0.72rem', fontWeight: 600 }}>
+                            Master data (Buses, Drivers, Routes, Security, Gates) permanently safe.
+                          </Typography>
+                        </Box>
+                      </Box>
+                    </Box>
+
+                    {/* Action CTA Buttons */}
+                    <Box sx={{ display: 'flex', gap: 1, mt: 2, pt: 1.5, borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="primary"
+                        fullWidth
+                        startIcon={<Download size={14} />}
+                        onClick={() => {
+                          handleNotifClose();
+                          navigate('/admin/reports');
+                        }}
+                        sx={{ fontSize: '0.75rem', fontWeight: 700, borderRadius: 2 }}
+                      >
+                        Export Backup
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        fullWidth
+                        startIcon={<Database size={14} />}
+                        onClick={() => {
+                          handleNotifClose();
+                          navigate('/admin/maintenance');
+                        }}
+                        sx={{ fontSize: '0.75rem', fontWeight: 700, borderRadius: 2, borderColor: 'rgba(255, 255, 255, 0.2)', color: '#cbd5e1' }}
+                      >
+                        Purge Settings
+                      </Button>
+                    </Box>
+                  </Box>
+
+                  {/* Interactive Simulation / Test Buttons */}
+                  <Box sx={{ p: 1.5, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.03)', border: '1px dashed rgba(255, 255, 255, 0.15)' }}>
+                    <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 700, fontSize: '0.7rem', display: 'block', mb: 1, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      🧪 Test Purge Alert Notifications:
+                    </Typography>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.8 }}>
+                      <Button
+                        size="small"
+                        variant={simulatedDays === 28 ? 'contained' : 'outlined'}
+                        color="warning"
+                        onClick={() => setSimulatedDays(28)}
+                        sx={{ fontSize: '0.68rem', py: 0.3, px: 1, borderRadius: 1.5, fontWeight: 700 }}
+                      >
+                        1 Month (28d)
+                      </Button>
+                      <Button
+                        size="small"
+                        variant={simulatedDays === 10 ? 'contained' : 'outlined'}
+                        color="error"
+                        onClick={() => setSimulatedDays(10)}
+                        sx={{ fontSize: '0.68rem', py: 0.3, px: 1, borderRadius: 1.5, fontWeight: 700 }}
+                      >
+                        10 Days Left
+                      </Button>
+                      <Button
+                        size="small"
+                        variant={simulatedDays === 1 ? 'contained' : 'outlined'}
+                        color="error"
+                        onClick={() => setSimulatedDays(1)}
+                        sx={{ fontSize: '0.68rem', py: 0.3, px: 1, borderRadius: 1.5, fontWeight: 700 }}
+                      >
+                        1 Day Left
+                      </Button>
+                      {simulatedDays !== null && (
+                        <Button
+                          size="small"
+                          variant="text"
+                          onClick={() => setSimulatedDays(null)}
+                          sx={{ fontSize: '0.68rem', py: 0.3, px: 1, color: '#94a3b8' }}
+                        >
+                          Reset Real ({purgeInfo.days}d)
+                        </Button>
+                      )}
+                    </Box>
+                  </Box>
+                </Box>
+              </Menu>
+            </>
           )}
 
           {/* Multilingual Switcher */}

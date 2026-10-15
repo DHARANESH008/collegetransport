@@ -182,6 +182,7 @@
     "gateTitle": "Gate Master Management",
     "addGate": "Add Campus Gate",
     "editGate": "Edit Gate",
+    "bulkUpload": "Bulk Upload (Excel / CSV)",
     "assignDriverTitle": "1-to-1 Driver Assignment",
     "assignSecurityTitle": "1-to-1 Security Assignment",
     "save": "Save Record",
@@ -210,8 +211,8 @@
   },
   "maintenance": {
     "title": "System Retention & Auto-Cleanup",
-    "policyDesc": "Policy: Transient gate entry logs and trip telemetry older than 3 months (90 days) are automatically deleted by the system scheduler at midnight.",
-    "runNow": "Execute 3-Month Cleanup Now",
+    "policyDesc": "Policy: Cleanup runs strictly once every 6 months (Jan 1 & July 1 at midnight). All completed semester transient gate entries and trip telemetry are purged, while master databases are permanently preserved.",
+    "runNow": "Execute 6-Month Semester Purge Now",
     "logsTitle": "Cleanup Audit Logs",
     "cutoffDate": "Cutoff Date",
     "entriesPurged": "Gate Entries Purged",

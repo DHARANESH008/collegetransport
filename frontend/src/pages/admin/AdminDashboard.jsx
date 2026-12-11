@@ -52,7 +52,7 @@ import { useNavigate } from 'react-router-dom';
 const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4'];
 
 export const AdminDashboard = () => {
-  const { t } = useLanguage();
+  const { t, currentLang } = useLanguage();
   const navigate = useNavigate();
 
   const [stats, setStats] = useState(null);
@@ -155,6 +155,18 @@ export const AdminDashboard = () => {
           ? dashboardSimulatedDays
           : (stats?.daysUntilPurge ?? 90);
         const isPurgeNoticeActive = stats?.isPurgeWarningActive || effectivePurgeDays <= 30;
+        const dateLocale = currentLang === 'ta' ? 'ta-IN' : currentLang === 'hi' ? 'hi-IN' : 'en-IN';
+        const formattedPurgeDate = stats?.nextPurgeDate
+          ? new Date(`${stats.nextPurgeDate}T00:00:00`).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' })
+          : t('purgeAlert.nextSemesterFallback');
+
+        const purgeTitle = effectivePurgeDays <= 0
+          ? t('purgeAlert.finalDayZeroTitle')
+          : effectivePurgeDays === 1
+            ? t('purgeAlert.finalDayTitle')
+            : effectivePurgeDays <= 10
+              ? t('purgeAlert.urgentDaysTitle', { days: effectivePurgeDays })
+              : t('purgeAlert.monthLeftTitle', { days: effectivePurgeDays });
 
         if (isPurgeNoticeActive) {
           return (
@@ -193,14 +205,10 @@ export const AdminDashboard = () => {
                   <Box>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap', mb: 0.5 }}>
                       <Typography variant="h6" sx={{ fontWeight: 800, color: '#f8fafc', fontSize: { xs: '1rem', md: '1.15rem' } }}>
-                        {effectivePurgeDays <= 1
-                          ? '🔥 Final Day: Innu 1 day dhaan irukku!'
-                          : effectivePurgeDays <= 10
-                            ? `⚠️ Urgent: Balance innu ${effectivePurgeDays} days dhaan irukku!`
-                            : `📅 6-Month Semester Purge: Balance innu 1 month (${effectivePurgeDays} days) dhaan irukku!`}
+                        {purgeTitle}
                       </Typography>
                       <Chip
-                        label={effectivePurgeDays <= 10 ? 'HIGH PRIORITY' : 'LAST 1 MONTH NOTICE'}
+                        label={effectivePurgeDays <= 10 ? t('purgeAlert.badgeHighPriority') : t('purgeAlert.badgeLastMonth')}
                         size="small"
                         sx={{
                           fontWeight: 800,
@@ -214,9 +222,9 @@ export const AdminDashboard = () => {
                     </Box>
 
                     <Typography variant="body2" sx={{ color: '#cbd5e1', lineHeight: 1.5, maxWidth: '850px' }}>
-                      Next scheduled semester wipe is on <b>{stats?.nextPurgeDate || 'Jan 1 / July 1'} (Midnight 00:00:00)</b>. Transient data (Trip records, live GPS history, Gate logs) will be purged to optimize performance.
+                      {t('purgeAlert.bannerActiveDesc', { date: formattedPurgeDate })}
                       <span style={{ color: '#34d399', fontWeight: 700, marginLeft: '6px' }}>
-                        🛡️ Master records (Buses, Drivers, Routes, Security, Gates) are permanently safe.
+                        {t('purgeAlert.masterSafeBanner')}
                       </span>
                     </Typography>
                   </Box>
@@ -230,7 +238,7 @@ export const AdminDashboard = () => {
                     onClick={() => navigate('/admin/reports')}
                     sx={{ borderRadius: 2.5, fontWeight: 800, whiteSpace: 'nowrap' }}
                   >
-                    Export / Backup Data
+                    {t('purgeAlert.exportBackupBtn')}
                   </Button>
                   <Button
                     variant="outlined"
@@ -238,7 +246,7 @@ export const AdminDashboard = () => {
                     onClick={() => navigate('/admin/maintenance')}
                     sx={{ borderRadius: 2.5, fontWeight: 700, borderColor: 'rgba(255, 255, 255, 0.25)', color: '#f8fafc', whiteSpace: 'nowrap' }}
                   >
-                    Purge Settings
+                    {t('purgeAlert.purgeSettingsBtn')}
                   </Button>
                 </Box>
               </Box>
@@ -246,22 +254,22 @@ export const AdminDashboard = () => {
               {/* Simulation buttons footer */}
               <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
                 <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.72rem' }}>
-                  💡 Notification rule: Starts displaying in the last 1 month (&le; 30 days) and increases urgency at &le; 10 days.
+                  {t('purgeAlert.ruleNote')}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                  <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, fontSize: '0.72rem' }}>Test:</Typography>
+                  <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, fontSize: '0.72rem' }}>{t('purgeAlert.testLabel')}</Typography>
                   <Button size="small" variant={dashboardSimulatedDays === 28 ? 'contained' : 'outlined'} color="warning" onClick={() => setDashboardSimulatedDays(28)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, borderRadius: 1.5 }}>
-                    1 Month (28d)
+                    {t('purgeAlert.btnOneMonth')}
                   </Button>
                   <Button size="small" variant={dashboardSimulatedDays === 10 ? 'contained' : 'outlined'} color="error" onClick={() => setDashboardSimulatedDays(10)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, borderRadius: 1.5 }}>
-                    10 Days Left
+                    {t('purgeAlert.btnTenDays')}
                   </Button>
                   <Button size="small" variant={dashboardSimulatedDays === 1 ? 'contained' : 'outlined'} color="error" onClick={() => setDashboardSimulatedDays(1)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, borderRadius: 1.5 }}>
-                    1 Day Left
+                    {t('purgeAlert.btnOneDay')}
                   </Button>
                   {dashboardSimulatedDays !== null && (
                     <Button size="small" variant="text" onClick={() => setDashboardSimulatedDays(null)} sx={{ fontSize: '0.65rem', py: 0.2, px: 0.8, color: '#94a3b8' }}>
-                      Reset ({stats?.daysUntilPurge ?? 90}d)
+                      {t('purgeAlert.btnReset', { days: stats?.daysUntilPurge ?? 90 })}
                     </Button>
                   )}
                 </Box>
@@ -288,11 +296,11 @@ export const AdminDashboard = () => {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
               <Database size={16} color="#60a5fa" />
               <Typography variant="body2" sx={{ color: '#cbd5e1', fontSize: '0.85rem' }}>
-                6-Month Semester Data Policy: Scheduled purge on <b>{stats?.nextPurgeDate || 'Next Semester'}</b> (in <b>{effectivePurgeDays} days</b>). Alert auto-activates during the last 30 days.
+                {t('purgeAlert.policyBar', { date: formattedPurgeDate, days: effectivePurgeDays })}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-              <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, fontSize: '0.72rem' }}>Test Alert:</Typography>
+              <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, fontSize: '0.72rem' }}>{t('purgeAlert.testAlertLabel')}</Typography>
               <Button
                 size="small"
                 variant="outlined"
@@ -300,7 +308,7 @@ export const AdminDashboard = () => {
                 onClick={() => setDashboardSimulatedDays(28)}
                 sx={{ fontSize: '0.68rem', py: 0.2, px: 1, borderRadius: 1.5 }}
               >
-                1 Month (28d)
+                {t('purgeAlert.btnOneMonth')}
               </Button>
               <Button
                 size="small"
@@ -309,7 +317,7 @@ export const AdminDashboard = () => {
                 onClick={() => setDashboardSimulatedDays(10)}
                 sx={{ fontSize: '0.68rem', py: 0.2, px: 1, borderRadius: 1.5 }}
               >
-                10 Days Left
+                {t('purgeAlert.btnTenDays')}
               </Button>
             </Box>
           </Box>

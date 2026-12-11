@@ -167,13 +167,13 @@ public class AdminService {
             stats.setIsPurgeWarningActive(true);
             String remMsg;
             if (daysUntil > 20) {
-                remMsg = "Balance innu 1 Month (" + daysUntil + " days) dhaan irukku!";
+                remMsg = "Only 1 month (" + daysUntil + " days) remaining before scheduled 6-month data purge.";
             } else if (daysUntil > 1) {
-                remMsg = "Balance innu " + daysUntil + " days dhaan irukku!";
+                remMsg = "Only " + daysUntil + " days remaining before scheduled 6-month data purge.";
             } else if (daysUntil == 1) {
-                remMsg = "Final Warning: Innu 1 day dhaan irukku! Tomorrow midnight-la data purge aagum!";
+                remMsg = "Final Warning: Only 1 day remaining! Scheduled data purge runs tomorrow at midnight.";
             } else {
-                remMsg = "Urgent: Innaiku midnight-la 6-Month Semester data purge aagum!";
+                remMsg = "Urgent: Scheduled 6-month semester data purge runs tonight at midnight.";
             }
             stats.setPurgeWarningMessage(remMsg);
         } else {

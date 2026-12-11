@@ -23,7 +23,7 @@ import logoImg from '../assets/logo.png';
 
 export const Navbar = ({ onToggleSidebar }) => {
   const { user, logout } = useAuth();
-  const { t } = useLanguage();
+  const { t, currentLang } = useLanguage();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
   const [notifAnchorEl, setNotifAnchorEl] = useState(null);
@@ -51,6 +51,8 @@ export const Navbar = ({ onToggleSidebar }) => {
   const purgeInfo = calculatePurgeCountdown();
   const effectiveDays = simulatedDays !== null ? simulatedDays : purgeInfo.days;
   const isNoticeActive = effectiveDays <= 30; // Starts showing in the last 1 month
+  const dateLocale = currentLang === 'ta' ? 'ta-IN' : currentLang === 'hi' ? 'hi-IN' : 'en-IN';
+  const formattedPurgeDate = purgeInfo.nextPurge.toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' });
 
   const handleMenuOpen = (event) => {
     setAnchorEl(event.currentTarget);
@@ -190,7 +192,15 @@ export const Navbar = ({ onToggleSidebar }) => {
           {/* Admin Notification Bell */}
           {user?.role === 'ROLE_ADMIN' && (
             <>
-              <Tooltip title={isNoticeActive ? (effectiveDays <= 10 ? `⚠️ Urgent Alert: Balance innu ${effectiveDays} days dhaan irukku!` : `⚠️ Purge Warning: Balance innu 1 month (${effectiveDays} days) dhaan irukku!`) : "Admin Notifications"}>
+              <Tooltip
+                title={
+                  isNoticeActive
+                    ? (effectiveDays <= 10
+                        ? t('purgeAlert.bellTooltipUrgent', { days: effectiveDays })
+                        : t('purgeAlert.bellTooltipMonth', { days: effectiveDays }))
+                    : t('purgeAlert.bellTooltipDefault')
+                }
+              >
                 <IconButton
                   onClick={handleNotifOpen}
                   sx={{
@@ -253,11 +263,15 @@ export const Navbar = ({ onToggleSidebar }) => {
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
                     <Bell size={18} color="#60a5fa" />
                     <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                      Admin Notifications
+                      {t('purgeAlert.notificationsTitle')}
                     </Typography>
                   </Box>
                   <Chip
-                    label={isNoticeActive ? (effectiveDays <= 10 ? 'URGENT' : '1 MONTH LEFT') : 'SCHEDULED'}
+                    label={
+                      isNoticeActive
+                        ? (effectiveDays <= 10 ? t('purgeAlert.badgeUrgent') : t('purgeAlert.badgeMonthLeft'))
+                        : t('purgeAlert.badgeScheduled')
+                    }
                     size="small"
                     sx={{
                       fontWeight: 800,
@@ -312,28 +326,34 @@ export const Navbar = ({ onToggleSidebar }) => {
                       <Box sx={{ flex: 1 }}>
                         <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#f8fafc', fontSize: '0.9rem', mb: 0.5 }}>
                           {isNoticeActive
-                            ? (effectiveDays <= 10
-                                ? `⚠️ Balance innu ${effectiveDays} days dhaan irukku!`
-                                : `⚠️ Balance innu 1 month (${effectiveDays} days) dhaan irukku!`)
-                            : `6-Month Semester Purge Scheduled`}
+                            ? (effectiveDays <= 0
+                                ? t('purgeAlert.finalDayZeroTitle')
+                                : effectiveDays === 1
+                                  ? t('purgeAlert.finalDayTitle')
+                                  : effectiveDays <= 10
+                                    ? t('purgeAlert.navUrgentTitle', { days: effectiveDays })
+                                    : t('purgeAlert.navMonthTitle', { days: effectiveDays }))
+                            : t('purgeAlert.navScheduledTitle')}
                         </Typography>
 
                         <Typography variant="caption" sx={{ color: '#cbd5e1', display: 'block', lineHeight: 1.5, mb: 1.2 }}>
-                          {isNoticeActive ? (
-                            <>
-                              Semester transient logs (telemetry & gate entries) scheduled wipe-ku <b>{effectiveDays <= 10 ? `${effectiveDays} days` : '1 month-kkul'}</b> time irukku (Purge Date: <b>{purgeInfo.nextPurge.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} at 00:00:00</b>). Backup export pannikonga.
-                            </>
-                          ) : (
-                            <>
-                              Next biannual semester purge is scheduled on <b>{purgeInfo.nextPurge.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</b> (in <b>{effectiveDays} days</b>). Alert activates automatically in the final 30 days (1 month).
-                            </>
-                          )}
+                          {isNoticeActive
+                            ? t('purgeAlert.navActiveDesc', {
+                                timeframe: effectiveDays <= 10
+                                  ? t('purgeAlert.navActiveTimeDays', { days: effectiveDays })
+                                  : t('purgeAlert.navActiveTimeMonth'),
+                                date: formattedPurgeDate
+                              })
+                            : t('purgeAlert.navInactiveDesc', {
+                                date: formattedPurgeDate,
+                                days: effectiveDays
+                              })}
                         </Typography>
 
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 0.8, borderRadius: 1.5, backgroundColor: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
                           <CheckCircle2 size={14} color="#34d399" />
                           <Typography variant="caption" sx={{ color: '#a7f3d0', fontSize: '0.72rem', fontWeight: 600 }}>
-                            Master data (Buses, Drivers, Routes, Security, Gates) permanently safe.
+                            {t('purgeAlert.masterSafeShort')}
                           </Typography>
                         </Box>
                       </Box>
@@ -353,7 +373,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                         }}
                         sx={{ fontSize: '0.75rem', fontWeight: 700, borderRadius: 2 }}
                       >
-                        Export Backup
+                        {t('purgeAlert.exportBackupShort')}
                       </Button>
                       <Button
                         size="small"
@@ -366,7 +386,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                         }}
                         sx={{ fontSize: '0.75rem', fontWeight: 700, borderRadius: 2, borderColor: 'rgba(255, 255, 255, 0.2)', color: '#cbd5e1' }}
                       >
-                        Purge Settings
+                        {t('purgeAlert.purgeSettingsBtn')}
                       </Button>
                     </Box>
                   </Box>
@@ -374,7 +394,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                   {/* Interactive Simulation / Test Buttons */}
                   <Box sx={{ p: 1.5, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.03)', border: '1px dashed rgba(255, 255, 255, 0.15)' }}>
                     <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 700, fontSize: '0.7rem', display: 'block', mb: 1, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      🧪 Test Purge Alert Notifications:
+                      {t('purgeAlert.testBellTitle')}
                     </Typography>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.8 }}>
                       <Button
@@ -384,7 +404,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                         onClick={() => setSimulatedDays(28)}
                         sx={{ fontSize: '0.68rem', py: 0.3, px: 1, borderRadius: 1.5, fontWeight: 700 }}
                       >
-                        1 Month (28d)
+                        {t('purgeAlert.btnOneMonth')}
                       </Button>
                       <Button
                         size="small"
@@ -393,7 +413,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                         onClick={() => setSimulatedDays(10)}
                         sx={{ fontSize: '0.68rem', py: 0.3, px: 1, borderRadius: 1.5, fontWeight: 700 }}
                       >
-                        10 Days Left
+                        {t('purgeAlert.btnTenDays')}
                       </Button>
                       <Button
                         size="small"
@@ -402,7 +422,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                         onClick={() => setSimulatedDays(1)}
                         sx={{ fontSize: '0.68rem', py: 0.3, px: 1, borderRadius: 1.5, fontWeight: 700 }}
                       >
-                        1 Day Left
+                        {t('purgeAlert.btnOneDay')}
                       </Button>
                       {simulatedDays !== null && (
                         <Button
@@ -411,7 +431,7 @@ export const Navbar = ({ onToggleSidebar }) => {
                           onClick={() => setSimulatedDays(null)}
                           sx={{ fontSize: '0.68rem', py: 0.3, px: 1, color: '#94a3b8' }}
                         >
-                          Reset Real ({purgeInfo.days}d)
+                          {t('purgeAlert.btnResetReal', { days: purgeInfo.days })}
                         </Button>
                       )}
                     </Box>
